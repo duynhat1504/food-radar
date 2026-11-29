@@ -204,7 +204,8 @@ paths:
       summary: Tìm địa điểm theo nguồn; giữ thứ tự Google hoặc tính ranking trên dữ liệu sở hữu
       description: 'GOOGLE_DISCOVERY: max 1 Google Search call (Nearby when blank query, Text when nonblank); provider order,
         no derived scores/distance, Text radius is bias only and an explicit location in query can override that bias.
-        OWNED_DATA: strict radius & validated ranking on owned/licensed data. 422 for unsupported combinations. No
+        OWNED_DATA: strict radius & validated ranking on owned/licensed data; when the lawful owned source is disabled
+        or unavailable, return 503 OWNED_SOURCE_UNAVAILABLE without falling back to Google or synthetic places. 422 for unsupported combinations. No
         automatic retry of provider search in MVP; no guarantee of full geographic coverage.'
       security:
       - {}
@@ -739,6 +740,7 @@ components:
     RegisterRequest:
       type: object
       additionalProperties: false
+      description: Password must contain 15–128 characters. No character-class composition rules; common, expected, or compromised passwords are rejected by the server. Password managers, autofill, and paste are supported.
       required:
       - email
       - password
@@ -749,8 +751,11 @@ components:
           maxLength: 254
         password:
           type: string
-          minLength: 12
+          minLength: 15
           maxLength: 128
+          format: password
+          writeOnly: true
+          description: At least 15 characters; no required uppercase, lowercase, digit, or symbol classes. Common, expected, or compromised values are rejected by the server.
     LoginRequest:
       type: object
       additionalProperties: false
@@ -881,8 +886,8 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unavailable:
-      description: 503 provider disabled/quota/config or service unavailable. Code distinguishes PROVIDER_QUOTA_EXHAUSTED,
-        PROVIDER_CONFIGURATION_ERROR, PROVIDER_DISABLED.
+      description: 503 provider disabled/quota/config or source unavailable. Code distinguishes PROVIDER_QUOTA_EXHAUSTED,
+        PROVIDER_CONFIGURATION_ERROR, PROVIDER_DISABLED, OWNED_SOURCE_UNAVAILABLE (owned source not enabled or no lawful dataset).
       content:
         application/json:
           schema:

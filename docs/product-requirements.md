@@ -39,7 +39,7 @@
 | FR-SEARCH-05 | Google display | Kết quả giữ provider order; không `foodRadarScore`/`distanceMeters`/`reasons` do FoodRadar tạo; dùng logo/attributions |
 | FR-SEARCH-06 | Owned search | Khi enabled có licensed dataset: PostGIS strict radius + strict filters + 3 ranking modes; không trả quán synthetic như quán thật |
 | FR-DETAIL-01 | Details | Chỉ gọi Google Details khi user mở; lưu reference ID, không lưu Place payload |
-| FR-AUTH-01 | Đăng ký/đăng nhập | Email normalized unique; password hash mạnh; JWT access; auth errors không leak email existence |
+| FR-AUTH-01 | Đăng ký/đăng nhập | Email normalized unique; mật khẩu tối thiểu 15, tối đa 128 ký tự; không bắt buộc nhóm chữ hoa/chữ thường/số/ký tự đặc biệt; từ chối mật khẩu phổ biến, dễ đoán hoặc đã bị lộ; hỗ trợ password manager/autofill/paste; lưu bằng adaptive password hash; JWT access; auth errors không leak email existence |
 | FR-AUTH-02 | Refresh/logout | Rotate refresh token có lưu hash và revoke; request invalid/replayed -> 401, revoke session; security policy sẽ chi tiết ở LLD |
 | FR-PROFILE-01 | Preferences | GET/PUT preferences theo user auth, schema allowlist, không có dữ liệu Google |
 | FR-FAV-01 | Favorites | Auth required, GET/POST/DELETE; unique(user,provider,providerPlaceId), không lưu Google attributes |
