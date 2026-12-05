@@ -1,5 +1,7 @@
 # Đánh giá kiến trúc hiện tại và tóm tắt quyết định
 
+**Lưu ý hiệu lực:** các con số 840h/720h và tham chiếu Word bên dưới là hồ sơ đánh giá tại ngày ghi nhận, trước khi người dùng xóa Word và trước rà soát 06-12-2026. Xem [roadmap hiện hành](implementation-roadmap.md) và [báo cáo rà soát cuối](final-design-review.md) cho ước lượng/điều kiện mới. Không thay ngày hoặc kết quả lịch sử.
+
 Ngày rà soát: 01-12-2026 (Asia/Saigon). Phạm vi: thiết kế và kế hoạch triển khai. Chủ dự án chấp thuận các quyết định đích ngày 04-12-2026; bằng chứng triển khai vẫn chưa có.
 
 ## Bằng chứng từ repo

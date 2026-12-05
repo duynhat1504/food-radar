@@ -1,5 +1,7 @@
 # Ma trận truy vết yêu cầu
 
+Rà soát 06-12-2026: `designReviewIssues` trong [JSON](requirements-traceability.json) nối các yêu cầu bị ảnh hưởng với P0/P1 trong [báo cáo cuối](final-design-review.md). Các ID yêu cầu/task/test giữ nguyên; evidence runtime vẫn NOT_RUN. Queue capacity bám FR-IMPORT-01/FR-JOB-01; taxonomy bám FR-CATALOG-01/FR-PREF-01/FR-RANK-01; retention bám FR-JOB-01/NFR-DATA-01; timestamp bám FR-SOURCE-01/FR-FILTER-01; phase gate bám NFR-ARCH-01.
+
 Trạng thái: **Accepted** cho cấu trúc truy vết ngày 04-12-2026. [Ma trận dạng máy đọc](requirements-traceability.json) được kiểm tra liên kết ID/tệp/operation/bảng/task/test. HLD của mọi dòng là [kiến trúc](architecture-overview.md); model vật lý ở [schema](design/schema.sql). Tiêu chí nghiệm thu lấy từ [SRS](product-requirements.md) và [danh mục test](lld/11-testing-strategy.md). NOT_RUN nghĩa là chưa có bằng chứng nghiệm thu runtime dù kiểm tra tĩnh đã đạt.
 
 `all` trong cột operation hoặc bảng biểu thị một bất biến áp dụng xuyên suốt, không phải tên operation OpenAPI hay bảng SQL theo nghĩa đen.

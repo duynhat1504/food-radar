@@ -1,5 +1,7 @@
 # FoodRadar – Hồ sơ quyết định kiến trúc (ADR)
 
+**Rà soát 06-12-2026:** có các clarification và amendment chờ chủ dự án duyệt trong [báo cáo cuối](../final-design-review.md). 15 ADR hiện có vẫn mang trạng thái lịch sử của ngày chấp thuận riêng; không coi queue admission, taxonomy lifecycle, retention và metadata hợp đồng mới là đã Accepted. ADR-005/006/007/009 chỉ bị điều chỉnh **một phần**, ghi note tại đầu từng tệp; ADR-001..004/008 còn áp dụng theo phạm vi và ADR-010..015 là baseline hiện hành ngoại trừ amendment chờ duyệt.
+
 **Dự án:** FoodRadar – Tìm kiếm và gợi ý quán ăn theo vị trí
 **Mục tiêu:** MVP cho CV Backend Java Intern, có hướng phát triển đồ án tốt nghiệp và sản phẩm thực tế  
 **Ngày khởi tạo:** 2026-11-04; ADR-001..009 chấp thuận 2026-11-20; ADR-010..015 chấp thuận 2026-12-04.

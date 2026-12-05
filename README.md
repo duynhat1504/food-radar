@@ -2,7 +2,7 @@
 
 Hệ thống tìm địa điểm ăn uống theo vị trí và gợi ý có giải thích, sử dụng dữ liệu do dự án sở hữu hoặc được cấp quyền sử dụng độc lập.
 
-**Trạng thái:** Chủ dự án chấp thuận bản thiết kế lại của v1 ngày 04-12-2026. V1 chưa có ứng dụng Spring Boot, kết quả kiểm thử khi chạy ứng dụng hoặc benchmark. ADR-001–009 là hồ sơ quyết định ban đầu; các điều chỉnh cho cùng v1 được ghi trong [danh mục ADR](docs/adr/README.md). Xem [đánh giá kiến trúc](docs/architecture-assessment.md) và [báo cáo thay đổi](docs/change-report.md).
+**Trạng thái:** Chủ dự án chấp thuận baseline thiết kế v1 ngày 04-12-2026; đợt rà soát 06-12-2026 có amendment **chờ duyệt** trong [báo cáo cuối](docs/final-design-review.md). V1 chưa có ứng dụng Spring Boot, technical spike Phase 0, kiểm thử runtime hay benchmark. ADR-001–009 là hồ sơ quyết định ban đầu; xem [danh mục ADR](docs/adr/README.md) và [báo cáo thay đổi](docs/change-report.md).
 
 ## Chức năng trong thiết kế đã chấp thuận
 
@@ -55,4 +55,4 @@ python scripts/document_manifest.py --check
 
 Bộ dữ liệu giả lập giúp phát triển mà không cần thông tin xác thực thật, nhưng không chứng minh độ bao phủ, độ mới hoặc mức phù hợp với người dùng của địa điểm thực. Nội dung Google không được đưa vào thuật toán xếp hạng riêng hay cache trong cơ sở dữ liệu/Redis. Quyền dùng dữ liệu công khai, ghi công, quyền riêng tư, kiểm soát chi phí và khôi phục là các cổng độc lập.
 
-Mục tiêu là bằng chứng năng lực backend Cấp 2; vận hành Cấp 3 là giai đoạn riêng. Không áp đặt hạn 31-12. Các tệp Word cũ được giữ làm tư liệu tham khảo; [lộ trình](docs/implementation-roadmap.md) là kế hoạch đã chấp thuận.
+Mục tiêu là bằng chứng năng lực backend Cấp 2; vận hành Cấp 3 là giai đoạn riêng. Không áp đặt hạn 31-12. [Lộ trình](docs/implementation-roadmap.md) chứa ước lượng mới chờ duyệt; các tệp Word cũ đã được xóa khỏi repo.

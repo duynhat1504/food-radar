@@ -1,5 +1,7 @@
 # Dữ liệu, quyền riêng tư và thời hạn lưu
 
+> Bản rà soát 06-12-2026: ma trận và thuật toán cleanup bên dưới là **đề xuất chờ chủ dự án duyệt** vì chúng chốt thêm bất biến lưu/xóa. Các hạn ngắn hơn do quyền nguồn hoặc yêu cầu xóa hợp lệ luôn được ưu tiên; không coi việc xóa trong backup là tức thời.
+
 Trạng thái: **Accepted v1** cho thiết kế kỹ thuật, 04-12-2026; đây chưa phải Chính sách quyền riêng tư công khai được duyệt. Nguồn/quyền: [chiến lược dataset](data-source-strategy.md). Schema/quyền sở hữu: [LLD cơ sở dữ liệu](lld/08-database-design.md). Khu vực pháp lý, liên hệ bên kiểm soát dữ liệu và điều khoản công khai vẫn cần rà soát riêng trước khi dùng công khai.
 
 ## Danh mục dữ liệu và thời hạn lưu đề xuất
@@ -24,6 +26,34 @@ Trạng thái: **Accepted v1** cho thiết kế kỹ thuật, 04-12-2026; đây 
 Chưa có bảng `user_interactions` hay analytics opt-in; thêm mới cần thiết kế đồng thuận/mục đích/lưu giữ/xóa và phê duyệt API. Tag ăn kiêng có thể tiết lộ thói quen nhạy cảm: phải tùy chọn, tối thiểu, riêng tư, xóa được; không suy ra bệnh lý hoặc công bố trong telemetry.
 
 ## Xóa và khôi phục
+
+### Ma trận vòng đời cleanup (đề xuất ngày 06-12-2026)
+
+| Đối tượng | Mốc bắt đầu và hạn mặc định | Hành động / điều kiện |
+|---|---|---|
+| Refresh sessions, session families | Token tới `expires_at`; family tới `expires_at + 24h`, tối đa 30 ngày family | Xóa token con hết hạn rồi family, theo batch; xóa tài khoản xử lý trong giao dịch riêng |
+| Deletion receipts | `deleted_at`; **không sớm hơn** backup bị ảnh hưởng cuối cùng hết hạn và có đối soát export | 8 ngày chỉ là sàn khi backup thực tế 7 ngày; gia hạn nếu backup/restore bị giữ lâu hơn; thiếu receipt bao phủ thì restore NO-GO |
+| Job diagnostics đã làm sạch | Lần cuối job terminal | Xóa sau 7 ngày; không ghi hàng thô; nếu lưu trong log thì TTL log áp dụng |
+| Artifact file vật lý | Job terminal và không còn retryable; mặc định sau 7 ngày, hoặc hạn quyền sớm hơn | FAILED retryable chỉ tới `expires_at`/7 ngày sau terminal, tùy mốc nào trước; hết cửa sổ thì `retryable=false` trước khi xóa file; không xóa khi job non-terminal |
+| Import job metadata | Job terminal cuối cùng; 30 ngày | Xóa job sau khi quyền retry hết; giữ idempotency cùng tuổi job; các FK version/base/artifact được nhả sau DELETE |
+| Artifact metadata | Sau khi file đã xác minh vắng và không job tham chiếu | Xóa sau job cuối cùng, có thể muộn hơn file; giữ tombstone `storage_key` tới khi an toàn chống tái dùng key |
+| FAILED/STAGING version | Job terminal và lease đã giải phóng | Xóa payload khi không còn worker có thể ghi; giữ metadata tối thiểu nếu job còn FK; xóa row sau job purge và không là active/base của job khác |
+| RETIRED version | `retired_at` do transaction công bố ghi lại | Xóa payload sau 7 ngày mặc định và grace đọc 4 giây + biên độ; metadata giữ tới khi không còn `base_version_id`/job; hạn quyền ngắn hơn ưu tiên, lượt đọc cũ phải bị hủy theo quyền |
+| Owned places, categories, hours, exceptions | Theo version cha | Xóa bảng con categories/hours/exceptions trước hoặc cùng owned place bằng FK đã kiểm chứng; không xóa ACTIVE |
+| Stable place source references | Sau mọi payload version dùng ID đã xóa | Giữ ID mờ khi quyền cho phép để favorites có thể khôi phục sau bản nhập mới; nếu quyền yêu cầu xóa thì xóa sau version/job, favorite giữ tham chiếu mờ nhưng resolve 404/không tự gộp nguồn |
+| Provider budgets | Kỳ DAY/MONTH đóng và đối soát hoàn thành | Dọn theo kỳ, không xóa kỳ còn có reservation hoặc cần audit; policy vận hành đề xuất 30 ngày, không suy từ TTL Redis |
+| Redis cached versions | TTL tối đa 330 giây từ ghi | Key version cũ hết TTL; mọi hit phải xác minh nguồn còn quyền và version còn phục vụ được; rút quyền chặn ngay qua DB, không chờ TTL |
+| Revoked source | Ngay khi `status=REVOKED` commit | Chặn mọi lượt đọc/công bố mới, vô hiệu retry; dọn nội dung theo hạn quyền, có thể ngay; giữ metadata/hash tối thiểu chỉ nếu quyền cho phép |
+
+`retired_at` là mốc lifecycle cần thêm vào migration trước khi triển khai (schema thiết kế có trường này); không suy từ `published_at` của bản mới khi cleanup sau nhiều lần rollback. Hạn xóa sớm vì quyền nguồn thắng hạn mặc định; nếu không thể bảo đảm request đang đọc đã dừng, chặn nguồn và ngừng phục vụ cho tới khi purge xong. File metadata và job metadata được giữ sau file vật lý là hai loại dữ liệu khác nhau.
+
+### Worker cleanup và race
+
+Maintenance chạy batch tối đa 100 hàng/transaction, transaction ngắn và idempotent; mỗi chu kỳ có số lần retry hữu hạn, thất bại được ghi mã lỗi đã làm sạch và thử lại chu kỳ sau. Metric: số hàng đủ hạn/chậm hạn, byte file còn, lần xóa lỗi, tuổi receipt chưa đối soát, version bị giữ bởi FK/lease. Thứ tự khóa khi đụng nguồn: source → dataset → job → version/payload; admission chỉ dùng khi tăng số job non-terminal, luôn lấy trước các khóa hàng. Job non-terminal/lease còn hiệu lực không bị purge; reaper phải kết thúc/fence trước. Retry khóa admission rồi dataset/job và kiểm tra lại artifact file/hạn. Publication khóa source/dataset/job và kiểm tra lại quyền/base. Cleanup khóa cùng thứ tự, xác minh active pointer, state, lease, quyền và hạn **sau khi khóa**. Không giữ transaction DB trong I/O file.
+
+Đọc catalog dùng REPEATABLE READ ngắn: chọn active version, quyền và projection trong **cùng transaction**; kết thúc trước ranking/I/O ngoài DB. MVCC giữ hàng đã chọn tới cuối transaction, nhưng nếu ứng dụng chọn ID rồi tải projection ở transaction sau, cleanup có thể xóa giữa hai bước; cách này bị cấm. Grace sau retirement lớn hơn deadline request 4 giây cộng biên độ vận hành (đề xuất 30 giây), song vẫn kiểm tra version tồn tại/được phép tại cache loader trước trả kết quả. Khi quyền bị rút, không chờ grace để phục vụ request mới. Nếu request quá deadline, hủy và không trả bản cũ.
+
+File delete có hai bước bền vững: trong DB đánh dấu file đủ hạn/không retryable; ngoài transaction xóa bằng storage key bất biến; xác minh file không còn (NotFound cũng là thành công); rồi ghi trạng thái đã xóa trong DB. Crash ở bất cứ điểm nào thì chu kỳ sau làm lại an toàn; tuyệt đối không ghi đã xóa trước khi xác minh, không cần distributed transaction. Artifact metadata vẫn tồn tại khi job FK còn; storage key không tái sử dụng. Bài test triển khai phải ép crash giữa ba bước, đồng thời retry/cleanup, publication/retirement/cleanup, active pointer và FK RESTRICT, request REPEATABLE READ/cache loader, quyền nguồn rút ngay, cùng việc restore với receipt thiếu/quá hạn.
 
 DELETE cần bearer hiện tại và xác nhận tường minh, khóa user và điều phối từng module sở hữu. Thêm biên nhận xóa tối thiểu rồi dọn favorites/preferences/token/family/account; tách ID operator trong job/artifact; commit trước 204. Use case không chờ Redis; không cache dữ liệu riêng tư. Request đã được xác thực đang chạy có thể hoàn thành, nhưng kiểm tra phiên sau đó thất bại. 204 chỉ xác nhận xóa ở DB chính.
 

@@ -2,6 +2,8 @@
 
 Trạng thái: **Accepted** cho kế hoạch ngày 04-12-2026. Chưa chạy ứng dụng, load test hay benchmark SQL. Các ngưỡng là tạm thời, chưa phải số đo. ADR-014 quản lý thay đổi; chỉ benchmark môi trường owned/được phép, không load test Google Places thật.
 
+Quy mô 1.000/10.000/100.000 (1.000.000 tùy chọn) là **benchmark query/search**, nạp bằng seeder đặc quyền chỉ ở môi trường benchmark cô lập, seed cố định, có source policy/provenance và version hợp lệ. Nó không phải giới hạn import API: đường nhập chức năng vẫn tối đa 50.000 dòng/artifact. Báo cáo tách thông lượng upload/admission, worker/chunk, bulk seeder, PostgreSQL query và search HTTP; không dùng thông lượng seeder làm bằng chứng của worker. Xem [chiến lược nguồn](data-source-strategy.md).
+
 ## Môi trường tái lập được
 
 Baseline B1: host/VM Linux chuyên dụng 8 vCPU, 16 GiB RAM, SSD; ứng dụng 2 vCPU/2 GiB (`-Xms1g -Xmx1g`), PostgreSQL 2 vCPU/4 GiB/shared_buffers 1 GiB, Redis limiter 128 MiB + cache 256 MiB, worker 1 vCPU/1 GiB, giám sát có giới hạn riêng. Bộ tạo tải ngoài 2 vCPU/4 GiB trên host/nhóm process riêng; ghi RTT mạng, băng thông và TLS/proxy. Đây là cấu hình đề xuất, không khẳng định hiện có phần cứng. Nếu máy chủ dự án khác, ghi profile B2 trước khi đo, không gán kết quả B1.

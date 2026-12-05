@@ -1,5 +1,7 @@
 # ADR-013: Job nhập liệu bền vững bằng PostgreSQL; hoãn broker và outbox
 
+> Amendment **Proposed / Pending Owner Approval** (06-12-2026): admission advisory lock nguyên tử cho giới hạn 100 job non-terminal, lifecycle cleanup/version/artifact và taxonomy seed bất biến được mô tả tại [LLD-14](../lld/14-ingestion-jobs.md), [LLD-08](../lld/08-database-design.md) và [ma trận retention](../data-and-privacy.md). Bản Accepted 04-12-2026 bên dưới giữ nguyên hiệu lực lịch sử; amendment mới chưa được chủ dự án chấp thuận.
+
 - Trạng thái: **Accepted** — chủ dự án chấp thuận ngày 04-12-2026; đề xuất lập ngày 01-12-2026.
 - Liên hệ: thay việc hoãn công việc nền ở ADR-006 cho thiết kế v1; vẫn giữ search đồng bộ và không retry Google.
 

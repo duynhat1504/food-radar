@@ -1,5 +1,17 @@
 # Báo cáo thay đổi thiết kế backend FoodRadar
 
+## Rà soát cuối 06-12-2026 (chưa được chủ dự án chấp thuận)
+
+Thêm [final-design-review.md](final-design-review.md) với ma trận 14 issue, quyết định/amendment, đánh giá readiness và next action. Không xóa tài liệu lịch sử, không thêm mã ứng dụng, không commit/push. Các dòng dưới của báo cáo này là **hồ sơ thay đổi 01–04/12/2026**, gồm số giờ 720/840 và kết quả test 6/6 ở thời điểm đó; bản hiện hành là [roadmap](implementation-roadmap.md) và báo cáo mới. Hai tệp Word cũ đã bị người dùng xóa trước đợt rà soát này; không phải tài liệu hiện hành.
+
+Tệp sửa: `README.md`, `MANIFEST.json`, `scripts/document_manifest.py`, `docs/design/schema.sql`, `docs/openapi.yaml`, SRS/architecture assessment/engineering risk register, roadmap, privacy/source/benchmark/recommendation/runbook/release/portfolio, ADR index + ADR-005/006/007/009/013, LLD-02/04/06/08/09/11/12/13/14, traceability JSON/Markdown, `tests/validate_contract.py`, `docs/phase0-validation.md`, báo cáo này. Không có tệp xóa trong đợt này. Vấn đề P0-01..05 và P1-01..09 được liệt kê cụ thể trong báo cáo cuối; P1-06 còn cần refine các task sau spike.
+
+Thay đổi quyết định đề xuất, chưa Accepted: advisory lock admission + 100 non-terminal; taxonomy seed bất biến suốt v1; cleanup theo FK/file verification/receipt; timestamp request so visit; phân loại 400/422; Phase 0 gate; re-estimate 892+148=1040h. Clarification: Flyway V1..V5 duy nhất, benchmark seeder tách import, ADR lịch sử có resolution note. OpenAPI thêm `taxonomyVersion` vào owned search response và mô tả thời gian/queue; schema thiết kế thêm `taxonomy_version`, `retired_at`, `file_deleted_at`. Đây là thay đổi hợp đồng/schema **trước implementation**, không phải migration đã chạy.
+
+Static validation được mở rộng kiểm tra operation ID duy nhất, SRS/trace set, roadmap graph/giờ/ngày, response examples và link. Kết quả lệnh cuối trong [báo cáo cuối](final-design-review.md) và [Phase 0](phase0-validation.md). Rủi ro còn lại: chủ dự án chưa duyệt amendment, compatibility/DDL spike NOT_RUN, 400/422 mapper chưa chạy, race admission/cleanup và restore chưa test; Phase 0 chưa GO, không nhận runtime PASS.
+
+Lệnh thực chạy ngày 06-12-2026: `python -m unittest discover -s tests -p 'validate_*.py' -v` **9/9 PASS**; `python scripts/document_manifest.py --check` **62 hash PASS**; `git diff --check` **PASS**. Đây là kiểm tra tài liệu tĩnh; SQL execution, Java/PostgreSQL/Redis integration, security và benchmark **NOT_RUN**.
+
 Ngày: 01-12-2026 (Asia/Saigon). Phạm vi: thiết kế, tài liệu và kiểm tra tĩnh trong repo. Bản checkout hiện không có ứng dụng Spring, hệ thống build, migration, Docker stack, CI hoặc API đã triển khai; tài liệu không khẳng định có kết quả chạy thật. Không tạo commit, push, tài nguyên cloud hay gọi API trả phí.
 
 ## Kết quả và quyết định

@@ -1,5 +1,7 @@
 # Đặc tả yêu cầu FoodRadar (SRS v1)
 
+**Rà soát 06-12-2026, đề xuất chờ duyệt:** `atTime` là thời điểm dự định đến (mặc định requestTime server) để xét lịch mở cửa trên snapshot hiện hành, không phải truy vấn lịch sử; quyền nguồn/active version/độ mới rating và giá xét tại requestTime. Phản hồi owned thêm taxonomyVersion để xác định seed bất biến đã dùng. Giới hạn 100 job nhập là tổng PENDING/RUNNING/RETRYING trên toàn hệ thống và phải được admission nguyên tử cả khi retry FAILED. Chi tiết trong [báo cáo cuối](final-design-review.md); baseline Accepted 04-12-2026 giữ ngày chấp thuận cũ.
+
 Trạng thái: **Accepted v1**, chủ dự án chấp thuận bản thiết kế lại ngày 04-12-2026; bản sửa lập ngày 01-12-2026. Bản thiết kế v1 trước khi sửa lưu trong Git tại `fad7a73`; ADR-010..015 đã được chấp thuận cho cùng v1. [OpenAPI](openapi.yaml) là nguồn chuẩn cho cấu trúc HTTP; [ma trận truy vết](requirements-traceability-matrix.md) nối yêu cầu với thiết kế, task, test và bằng chứng. Chưa có mã ứng dụng v1.
 
 ## Sản phẩm, vai trò và phạm vi

@@ -1,5 +1,7 @@
 # LLD 13 — Giới hạn yêu cầu bằng Redis và tính nhất quán cache
 
+Cache projection phụ thuộc category/ranking phải có datasetVersion, taxonomyVersion và configurationVersion trong key; loader kiểm tra nguồn còn quyền, version còn phục vụ và taxonomy/config tương thích trước khi trả. TTL không thay thế revocation. Taxonomy v1 seed bất biến là đề xuất chờ duyệt; test dự kiến tạo mismatch và cache fill cũ sau retirement.
+
 Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-012. Trách nhiệm: admission phân tán và tăng tốc có thể bỏ, không nắm phiên, quyền nguồn hay ngân sách có thẩm quyền. Interface: `RateLimiter.consume(scope,subject,cost)->Allowed|Denied(retryAfter)|Unavailable`; `OwnedDetailCache.get/put(versionedKey,projection)`. Lớp nội bộ: TokenBucketScript, SubjectKeyFactory, DetailCacheLoader, BoundedFallback, ProviderBudgetAdmission (thuộc discovery và dùng bảng DB của discovery).
 
 ## Thuật toán giới hạn, key và tính nguyên tử

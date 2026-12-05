@@ -73,8 +73,10 @@ CREATE TABLE dataset_versions (
  id uuid PRIMARY KEY, dataset_id uuid NOT NULL REFERENCES datasets(id) ON DELETE RESTRICT,
  state varchar(16) NOT NULL CHECK(state IN ('STAGING','ACTIVE','RETIRED','FAILED')),
  content_sha256 char(64) NOT NULL, normalization_version varchar(40) NOT NULL,
- created_at timestamptz NOT NULL, published_at timestamptz,
- UNIQUE(dataset_id,id)
+ taxonomy_version varchar(40) NOT NULL,
+ created_at timestamptz NOT NULL, published_at timestamptz, retired_at timestamptz,
+ UNIQUE(dataset_id,id),
+ CHECK ((state='RETIRED') = (retired_at IS NOT NULL))
 );
 ALTER TABLE datasets ADD CONSTRAINT fk_active_version
  FOREIGN KEY(id,active_version_id) REFERENCES dataset_versions(dataset_id,id) ON DELETE RESTRICT;
@@ -111,6 +113,8 @@ CREATE TABLE food_categories (
  id varchar(40) PRIMARY KEY, kind varchar(16) NOT NULL CHECK(kind IN ('CUISINE','DIETARY','CATEGORY')),
  display_name text NOT NULL, normalized_aliases text[] NOT NULL DEFAULT '{}', taxonomy_version varchar(40) NOT NULL
 );
+-- Taxonomy v1 chỉ được seed có phiên bản; runtime role không được UPDATE/DELETE hoặc tái dùng ID.
+-- dataset_versions.taxonomy_version phải trùng seed và cấu hình ranking tại lúc nhập/công bố.
 CREATE TABLE place_categories (
  dataset_version_id uuid NOT NULL, place_id uuid NOT NULL, category_id varchar(40) NOT NULL REFERENCES food_categories(id),
  PRIMARY KEY(dataset_version_id,place_id,category_id),
@@ -138,7 +142,8 @@ CREATE TABLE import_artifacts (
  id uuid PRIMARY KEY, owner_id uuid REFERENCES users(id) ON DELETE RESTRICT,
  storage_key text NOT NULL UNIQUE, content_sha256 char(64) NOT NULL,
  size_bytes bigint NOT NULL CHECK(size_bytes BETWEEN 1 AND 104857600),
- expires_at timestamptz NOT NULL, format varchar(16) NOT NULL CHECK(format='NDJSON_V1')
+ expires_at timestamptz NOT NULL, format varchar(16) NOT NULL CHECK(format='NDJSON_V1'),
+ file_deleted_at timestamptz -- chỉ ghi sau khi đã xóa hoặc xác minh file vắng
 );
 CREATE TABLE import_jobs (
  id uuid PRIMARY KEY, requested_by uuid REFERENCES users(id) ON DELETE RESTRICT,

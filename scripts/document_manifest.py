@@ -32,8 +32,8 @@ def main():
     group.add_argument("--check", action="store_true")
     args = parser.parse_args()
     expected = {
-        "package": "FoodRadar accepted v1 design documentation; no runtime claim",
-        "revision": "2026-12-04",
+        "package": "FoodRadar v1 design: accepted 2026-12-04 baseline; 2026-12-06 amendments pending; no runtime claim",
+        "revision": "2026-12-06",
         "adr_status": {"0001-0009": "Accepted historical baseline", "0010-0015": "Accepted 2026-12-04"},
         "preserved_untracked_excluded": sorted(PRESERVED),
         "files": inventory(),

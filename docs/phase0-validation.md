@@ -1,5 +1,9 @@
 # FoodRadar Giai đoạn 0 – Bằng chứng kiểm tra
 
+## Rà soát tĩnh 06-12-2026 — Phase 0 chưa GO
+
+Đợt rà soát cuối cập nhật [14 vấn đề](final-design-review.md), OpenAPI/schema thiết kế/roadmap và validator. Unittest tĩnh **9/9 PASS**, manifest **62 hash PASS**, `git diff --check` **PASS** ngày 06-12-2026; lệnh/môi trường/giới hạn ở cuối báo cáo đó. Tất cả test runtime trong ma trận vẫn **NOT_RUN**. P0.03/P0.04 technical spike (Java/BOM/Spring/Modulith/Flyway/Testcontainers/PostGIS/Redis/Security, SQL DDL/extension và Jackson 400/422) **NOT_RUN**; chưa có bằng chứng compatibility hoặc chạy schema. Chủ dự án chưa duyệt amendment mới. Vì vậy Phase 0 **NO-GO để chuyển P1** cho tới khi các gate trong [roadmap](implementation-roadmap.md) đạt. Các số 6/6, 16/16 bên dưới là bằng chứng lịch sử tại ngày ghi tương ứng, không phải kết quả của lần sửa này.
+
 ## Rà soát tĩnh bản thiết kế lại v1 — 2026-12-01
 
 Lệnh: dùng Python kèm các phụ thuộc trong `requirements-docs.txt`, chạy `python -m unittest discover -s tests -p validate_contract.py -v`. Kết quả: **đạt 6/6**. Bộ kiểm tra xác minh cấu trúc OpenAPI 3.0.3, danh mục 17 operation, sự tách biệt request theo nguồn, liên kết của 24 yêu cầu đến ADR/LLD/operation/bảng/tác vụ/test, các liên kết nội bộ, 90 tác vụ trong roadmap và dấu mốc của ADR/schema đề xuất. `scripts/document_manifest.py --check` xác minh hàm băm của các tệp được biên soạn sau lần ghi cuối. Đây chỉ là kiểm tra tĩnh; mọi kiểm thử nghiệm thu runtime trong ma trận truy vết vẫn **NOT_RUN**. Bộ kiểm tra quy tắc mô phỏng cũ gồm 16 test đã được thay vì gắn với `/api/v1` và mô phỏng hành vi, không kiểm thử một bản triển khai thật.

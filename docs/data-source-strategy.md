@@ -33,4 +33,8 @@ Báo cáo chất lượng trước công bố gồm số hợp lệ/sai/trùng, 
 
 ## Rút quyền và lưu giữ
 
+### Ba cỡ dữ liệu khác nhau
+
+Development: khoảng 1.000 địa điểm synthetic từ seed cố định cho smoke/demo. Functional import: tối đa 50.000 dòng/artifact, 100 MiB và 16 KiB/dòng theo API; đo lease, checkpoint, retry, validation và công bố nguyên tử. Performance benchmark: 1.000/10.000/100.000 địa điểm, 1.000.000 tùy chọn, nạp bằng **bulk seeder riêng chỉ trong môi trường test/benchmark cô lập** với seed xác định, constraints/provenance và dataset version hợp lệ; không nối đường seeder vào production hoặc dùng nội dung Google. Bulk load throughput không chứng minh import API/worker throughput; đo riêng import API, worker, seeder, SQL và search HTTP. Kết quả benchmark chưa chạy.
+
 Rút quyền nguồn chặn lượt đọc mới và công bố nhập liệu từ DB chính; lượt đọc đang chạy có thể hoàn thành trong deadline 4 giây. Xóa phiên bản cache và bản ghi liên quan theo hạn xóa trong giấy phép; TTL≤330 giây không thay thế chính sách rút quyền vì kiểm tra có thẩm quyền chặn phục vụ mới ngay. Mặc định giữ snapshot đã nghỉ 7 ngày ở private/demo; điều khoản nguồn có thể rút ngắn tới 0. Chỉ giữ hash kiểm toán/bằng chứng quyết định không chứa nội dung khi hợp pháp. Chủ dự án ký quyết định phát hành công khai; công việc giả lập tiếp tục độc lập.

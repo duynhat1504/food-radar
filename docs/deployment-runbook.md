@@ -1,5 +1,7 @@
 # Runbook triển khai và khôi phục (thiết kế)
 
+Cleanup đề xuất (chờ duyệt) dùng batch tối đa 100 hàng, transaction ngắn; theo dõi backlog và file deletion đã xác minh. Restore chỉ mở mạng sau khi receipt bao phủ mọi xóa kể từ backup; receipt giữ tới khi backup cuối bị ảnh hưởng hết hạn/đối soát, tối thiểu 8 ngày nếu backup thực sự 7 ngày. Lệnh chạy thật, SQL compatibility và bài diễn tập vẫn NOT_RUN. Xem [ma trận retention](data-and-privacy.md).
+
 Trạng thái: **Accepted** cho quy trình thiết kế ngày 04-12-2026, ADR-014. Chưa tạo host/tài nguyên cloud hay triển khai. Đây là danh sách công việc ở P11, không chứng minh lệnh tương ứng đã tồn tại trong repo.
 
 ## Trách nhiệm, topology và cấu hình

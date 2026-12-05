@@ -1,5 +1,7 @@
 # ADR-006: Đồng bộ cho luồng tìm kiếm; bất đồng bộ có chọn lọc, chưa dùng message broker trong MVP
 
+> Hiệu lực hiện hành: ADR-013 thay phần hoãn background ingestion bằng job PostgreSQL bền vững trong cùng v1. Tìm kiếm đồng bộ và không tự retry Google vẫn áp dụng. Đây là hồ sơ lịch sử được chấp thuận 20-11-2026.
+
 - **Trạng thái:** Accepted
 - **Người quyết định:** Chủ dự án FoodRadar
 - **Ngày chấp thuận:** 2026-11-20

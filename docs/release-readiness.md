@@ -1,5 +1,7 @@
 # Mức sẵn sàng phát hành — thiết kế v1 hiện hành và hồ sơ ban đầu
 
+**Rà soát 06-12-2026:** amendment admission/taxonomy/cleanup và metadata API chờ chủ dự án duyệt; Phase 0 chưa GO vì technical spike/schema execution NOT_RUN. Static docs validation không thay thế bất cứ cổng runtime nào bên dưới. Xem [báo cáo cuối](final-design-review.md).
+
 **Trạng thái hiện tại, 2026-12-04:** chủ dự án đã chấp thuận bộ tài liệu thiết kế v1; bằng chứng runtime, migration, benchmark, khôi phục, Google thật và bộ dữ liệu thật có quyền sử dụng đều **NOT_RUN**. Chưa có phê duyệt phát hành. [Lộ trình](implementation-roadmap.md), [danh mục kiểm thử](lld/11-testing-strategy.md), [kế hoạch benchmark](performance-benchmark-plan.md) và [runbook](deployment-runbook.md) xác định công việc cùng cổng bằng chứng.
 
 | Cổng | Bằng chứng bắt buộc | Kết quả hiện tại |

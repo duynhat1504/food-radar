@@ -28,6 +28,17 @@ Mỗi operation có `x-policy` trong OpenAPI: module sở hữu, giao dịch, re
 
 ## Phân loại lỗi và thứ tự kiểm tra
 
+**Pipeline đề xuất chờ chủ dự án duyệt (06-12-2026):** giới hạn byte body → parse JSON strict (cấm key trùng) → object cấp cao → allowlist **hợp** các trường của mọi source → type/range/required/nullability của trường đã biết → kiểm tra credential đã gửi → tương thích trường với `sourceMode` → nguồn còn khả dụng → rate/admission → reserve ngân sách → thực thi. Dùng transport envelope/`JsonNode` giới hạn để tách hai tầng kiểm tra rồi map command có kiểu; không map thẳng vào DTO union khiến Jackson trả 400 trước khi phát hiện lỗi 422. OpenAPI `oneOf` + `additionalProperties:false` mô tả request hợp lệ, còn error mapper giữ quy tắc phân loại. Trường known sai kiểu **ưu tiên 400** dù cũng không tương thích source; credential sai ưu tiên 401 sau khi cấu trúc hợp lệ; nguồn disable 503 chỉ sau khi request hợp lệ. Mọi lỗi trước admission không gọi Google hoặc reserve ngân sách. Spike P0 kiểm chứng Jackson/schema validator và mapper 400/422 trên request mẫu; test HTTP T-API-02 ở P1/P4.
+
+| Đầu vào | Kết quả |
+|---|---|
+| JSON lỗi cú pháp, key trùng, top-level khác object, trường lạ, sai kiểu, null cấm, latitude ngoài khoảng, OWNED_DATA thiếu datasetId | 400 |
+| GOOGLE_DISCOVERY có datasetId đúng kiểu hoặc bộ lọc known nhưng không hỗ trợ | 422 |
+| Trường known vừa sai kiểu vừa không hỗ trợ | 400 |
+| Bearer tùy chọn đã gửi nhưng sai trên request cấu trúc hợp lệ | 401 |
+| Nguồn bị disable trên request hợp lệ | 503 |
+| Tìm kiếm hợp lệ không có ứng viên | 200 với mảng kết quả rỗng |
+
 1. Giới hạn độ dài body/path/query và giải mã trường theo allowlist; JSON/kiểu/khoảng/trường lạ sai trả 400. Từ chối số không hữu hạn và null tường minh khi schema cấm.
 2. Xác minh mọi credential được gửi; thiếu identity bắt buộc trả 401, identity hợp lệ nhưng sai role trả 403. Refresh/logout kiểm tra Origin/CSRF và trả 403 trước khi đổi token. Không tìm thấy tài nguyên thuộc người khác trả 404 để che quyền sở hữu.
 3. Kiểm tra khả năng nguồn trả 422 nếu trường đã biết không tương thích nguồn đã chọn; khác với transport sai 400. Union request OpenAPI mô tả kết hợp hợp lệ; mapper lỗi runtime phải giữ phân biệt này thay vì biến mọi lỗi union thành 400.

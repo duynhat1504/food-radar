@@ -37,7 +37,9 @@ sequenceDiagram
     S-->>API: phản hồi hoặc lỗi có kiểu
 ```
 
-Giao dịch đọc catalog là REPEATABLE READ có deadline để chọn nguồn/phiên bản/hàng nhất quán; xếp hạng trong ứng dụng và HTTP Google nằm ngoài giao dịch. Preferences/config là các snapshot độc lập được ghi phiên bản trong phản hồi, không hứa snapshot phân tán. Chụp đồng hồ một lần. `atTime` công khai chỉ cho trong khoảng now±7 ngày và cần lịch giờ bao phủ; demo dùng đồng hồ tiêm vào để tái lập.
+Giao dịch đọc catalog là REPEATABLE READ có deadline để chọn nguồn/phiên bản/hàng nhất quán; xếp hạng trong ứng dụng và HTTP Google nằm ngoài giao dịch. Preferences/config là các snapshot độc lập được ghi phiên bản trong phản hồi, không hứa snapshot phân tán. Chụp `requestTime` một lần từ Clock tiêm vào. `atTime` hiện hành vẫn cho khoảng requestTime±7 ngày và chỉ là `requestedVisitTime` để đánh giá lịch mở cửa từ snapshot hiện hành; thời điểm quá khứ **không** khôi phục dữ liệu lịch sử. Quyền nguồn, active version, rating/price freshness luôn xét tại requestTime. Ngoài miền lịch có bằng chứng thì open status unknown; không suy ra rating/giá tương lai. Thay đổi miền ±7 ngày cần duyệt hợp đồng riêng.
+
+Từ điển thời gian: `requestTime` là lúc server nhận/đánh giá; `requestedVisitTime` là lúc dự định đến (mặc định requestTime); `evaluatedAt` trong response ghi requestedVisitTime **chỉ cho đánh giá lịch/ngữ cảnh**, không phải mốc kiểm tra quyền/độ mới; `observedAt` là lúc nguồn ghi nhận; `validFrom`/`validUntil` là hiệu lực dữ kiện tại requestTime; `publishedAt` là thời điểm commit phiên bản dataset. Test T-API-02/T-GEO-03 dùng cùng Clock/snapshot cho quyền vừa hết hạn, rating/giá hết hạn, visit trước/sau, lịch qua nửa đêm, ngoại lệ ngày lễ và DST fixture phù hợp.
 
 ## Chi tiết và lỗi
 

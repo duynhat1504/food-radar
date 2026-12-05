@@ -1,5 +1,7 @@
 # LLD 12 — Catalog, không gian địa lý và tìm kiếm tiếng Việt
 
+`CatalogCriteria` tách `requestTime` (quyền nguồn, active version, hạn rating/giá) khỏi `requestedVisitTime` (giờ mở cửa); trường `evaluatedAt` cũ chỉ biểu thị visit time. Trong một REPEATABLE READ ngắn phải chọn source/version/projection cùng nhau; cleanup không được xóa ACTIVE, cache loader kiểm tra quyền/version sau load. Category ID và taxonomyVersion của version phải khớp seed; mismatch từ chối công bố/truy hồi. Xem [LLD database](08-database-design.md) và [retention](../data-and-privacy.md). Các quy tắc này chờ chủ dự án duyệt.
+
 Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-010. Module chịu trách nhiệm truy hồi snapshot hợp pháp và ghi catalog, không xử lý Google adapter. Đầu vào CatalogCriteria(dataset/source, point, radius, normalized query, hard filters, evaluatedAt); đầu ra CatalogSnapshot(version, projection đủ điều kiện hoặc báo tràn). CatalogReader/Writer/SourcePolicyReader công khai che SQL trực tiếp. Thành phần: SourceGrantPolicy, SnapshotSelector, TextNormalizer, SpatialQuery, OpeningEvaluator, BatchWriter.
 
 ## Dữ liệu và ngữ nghĩa không gian

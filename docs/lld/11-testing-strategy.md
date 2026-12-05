@@ -10,6 +10,10 @@ Dùng barrier/latch, connection DB riêng và hook lỗi xác định để mở
 
 ## Danh mục tình huống
 
+**Cấp và phase thực thi:** T-API-01 chỉ là static docs ở đợt này. P0 technical spike kiểm chứng toolchain/extension/Flyway DDL trên DB thử và behavior mapper Jackson 400/422 ở mẫu tối thiểu; chưa phải PASS của T-DB-01/T-API-02 toàn bộ. T-ARCH-01/T-DB-01/T-GEO-01 bắt đầu khi có ứng dụng ở P1; T-AUTH/PREF/FAV/DELETE ở P2; T-DATA/JOB ở P3/P8; T-REDIS/COST ở P6; T-GOOGLE ở P7; T-PERF ở P10; T-OPS ở P11. Mọi assertion runtime hiện **NOT_RUN** và được chuyển phase, dù cột rủi ro bên dưới ghi P0. Không tạo phụ thuộc P0→ứng dụng chưa tồn tại.
+
+Mở rộng case bắt buộc: T-API-02 bao gồm malformed, duplicate/unknown key, sai type/null/range 400, known nhưng sai source 422, cả hai lỗi ưu tiên 400, credential sai 401, source disable 503 và empty 200; xác nhận 0 provider call/reservation cho từ chối. T-JOB-01/04 gồm 101 create đồng thời, retry FAILED khi queue đầy, replay idempotent khi đầy, rollback và restart. T-DATA-02/JOB-04 gồm cleanup/retry/publication race, FK RESTRICT, xóa file crash, request REPEATABLE READ/cache loader, quyền nguồn rút ngay và receipt restore. T-RANK-03/GEO-02 gồm taxonomy mismatch và requestTime so visitTime, hạn rating/giá, lịch qua đêm/ngoại lệ/DST. Seeder benchmark không chứng minh worker throughput.
+
 | Test ID | Tầng | Tình huống | Kết quả mong đợi | Rủi ro |
 |---|---|---|---|---|
 | T-API-01 | Tĩnh/hợp đồng | Ref/ví dụ/status/danh mục operation và link OpenAPI | Schema hợp lệ, 17 operation duy nhất; không suy ra runtime | P0 |

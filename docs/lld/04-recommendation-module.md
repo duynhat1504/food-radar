@@ -25,6 +25,8 @@ classDiagram
 
 ## Điều kiện cứng và ý nghĩa dữ liệu
 
+Quy tắc thời gian hiện hành được làm rõ tại [LLD Discovery](02-discovery-module.md): `evaluatedAt` chỉ là `requestedVisitTime` cho lịch mở cửa, còn quyền nguồn, rating và giá hết hạn được xét tại `requestTime` do server chụp một lần. `atTime` quá khứ không tạo truy vấn lịch sử. Config xếp hạng ghi taxonomy version/hash phù hợp dataset; mismatch làm lỗi có kiểu, không dùng alias hiện hành để giải thích snapshot cũ. Taxonomy v1 bất biến, thay đổi ID/alias/display cần migration và duyệt mới; thử nghiệm determinism phải cố định snapshot, seed taxonomy, config, Clock và phiên bản code.
+
 Catalog lọc bán kính chính xác, danh mục/loại tường minh, minRating/minCount, ngân sách và openNow **trước** ranking/ngưỡng ứng viên. Dữ kiện thiếu hoặc hết hạn không đạt điều kiện cứng đã yêu cầu. Danh mục là phân loại được xác nhận, không chứng minh có món trên thực đơn; khớp tên cũng không chứng minh món ăn. Giá là khoảng ước tính theo người, không bảo đảm hóa đơn. Trạng thái mở cửa được tính tại evaluatedAt từ lịch/ngoại lệ còn hiệu lực có ngưỡng, không cache cờ `open_now` như sự thật. Nhãn ăn kiêng là preference mềm, không bảo đảm an toàn dị ứng.
 
 ## Đặc trưng, chuẩn hóa và công thức

@@ -1,5 +1,7 @@
 # LLD 06 — Hồ sơ, tùy chọn và xóa tài khoản
 
+Taxonomy v1 là seed bất biến trong suốt v1 (đề xuất chờ duyệt); ID đã dùng không hard-delete/tái dùng. GET giữ ID cũ đã deprecate để người dùng có thể sửa; PUT chỉ nhận ID hiện hành và không tự đổi nghĩa. Profile không tự remap preference qua taxonomy version. Test dự kiến xác minh ID không hợp lệ/deprecate, danh sách cũ và race cập nhật.
+
 Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-015. Giữ các bất biến bảo mật của identity; path HTTP và cơ chế tránh ghi đè preferences thay đổi.
 
 ## Trách nhiệm, đầu vào/đầu ra và interface

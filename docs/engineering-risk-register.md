@@ -1,5 +1,7 @@
 # Sổ rủi ro kỹ thuật
 
+**Bổ sung rà soát 06-12-2026, chờ duyệt:** admission job đồng thời có thể vượt 100 nếu một đường FAILED→RETRYING bỏ khóa; test 101 create/retry với PostgreSQL thật trước P3 GO. Cleanup có thể bị FK RESTRICT chặn hoặc xóa payload khi reader/job còn dùng; đo backlog, kiểm tra thứ tự khóa/FK, crash file deletion và restore receipt trước P8/P11 GO. Taxonomy đổi tại chỗ hoặc cache key thiếu version làm sai kết quả; giữ seed immutable, test mismatch trước P5/P6 GO. Technical spike/DDL chưa chạy là blocker Phase 0→P1; static PASS không hạ mức rủi ro runtime.
+
 Trạng thái: **Accepted** cho hồ sơ rủi ro ngày 04-12-2026; bản đề xuất lập ngày 01-12-2026. Chủ dự án chịu trách nhiệm quyết định; “người triển khai” là chủ dự án có agent hỗ trợ, không phải nhóm review độc lập. Xác suất/tác động chỉ định tính trước khi có runtime. Vi phạm P0 chặn phần phát hành liên quan dù lịch trình thế nào.
 
 | ID / nhóm | Rủi ro | Xác suất / tác động | Tín hiệu kích hoạt | Giảm thiểu / dự phòng | Người chịu trách nhiệm / cổng |

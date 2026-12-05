@@ -1,5 +1,7 @@
 # Quy trình đánh giá gợi ý
 
+Fixture tái lập phải ghi seed taxonomy/hash, dataset version còn giữ, ranking config, code revision và injected Clock; sau cleanup snapshot không hứa tái lập lịch sử. Benchmark bulk seeder chỉ đo nạp fixture/SQL/search riêng; không gọi đó là thông lượng import worker. `atTime` quá khứ chỉ đánh giá lịch trên snapshot hiện hành, không được dùng để đánh giá quyền nguồn hoặc độ mới rating/giá.
+
 Trạng thái: **Accepted v1** cho phương pháp đánh giá ngày 04-12-2026, ADR-011. Chưa có kết quả relevance/chất lượng người dùng quan sát được. Chỉ dùng dữ liệu owned/được cấp quyền hoặc giả lập độc lập; không dùng nội dung Google làm đầu vào ranker, nhãn, dữ liệu huấn luyện hay seed giả lập.
 
 ## Tách tính đúng, truy hồi và mức phù hợp với người dùng

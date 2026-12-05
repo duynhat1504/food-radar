@@ -14,7 +14,11 @@
     "task": "P4.08",
     "test": "T-API-02",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P1-01",
+      "P1-03"
+    ]
   },
   {
     "requirement": "FR-GEO-01",
@@ -65,7 +69,10 @@
     "task": "P4.07",
     "test": "T-GEO-02",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P1-03"
+    ]
   },
   {
     "requirement": "FR-RANK-01",
@@ -81,7 +88,11 @@
     "task": "P5.03",
     "test": "T-RANK-01",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-03",
+      "P1-03"
+    ]
   },
   {
     "requirement": "FR-PERSONAL-01",
@@ -117,7 +128,11 @@
     "task": "P3.02",
     "test": "T-DATA-02",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-03",
+      "P0-04"
+    ]
   },
   {
     "requirement": "FR-IMPORT-01",
@@ -135,7 +150,11 @@
     "task": "P3.03",
     "test": "T-JOB-01",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-02",
+      "P0-04"
+    ]
   },
   {
     "requirement": "FR-JOB-01",
@@ -152,7 +171,11 @@
     "task": "P3.08",
     "test": "T-JOB-03",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-02",
+      "P0-04"
+    ]
   },
   {
     "requirement": "FR-GOOGLE-01",
@@ -209,7 +232,10 @@
     "task": "P2.08",
     "test": "T-PREF-01",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-03"
+    ]
   },
   {
     "requirement": "FR-FAV-01",
@@ -263,7 +289,10 @@
     "task": "P1.07",
     "test": "T-ARCH-01",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-05"
+    ]
   },
   {
     "requirement": "NFR-SEC-01",
@@ -347,7 +376,10 @@
     "task": "P10.10",
     "test": "T-PERF-01",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P1-02"
+    ]
   },
   {
     "requirement": "NFR-EVAL-01",
@@ -414,6 +446,9 @@
     "task": "P0.02",
     "test": "T-DATA-01",
     "evidence": "NOT_RUN",
-    "evidenceDocument": "docs/phase0-validation.md"
+    "evidenceDocument": "docs/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-04"
+    ]
   }
 ]

@@ -1,5 +1,7 @@
 # ADR-007: Caching có điều kiện; Redis chỉ cho dữ liệu được quyền cache và workload có lợi ích đo được
 
+> Hiệu lực hiện hành: ADR-012 đã thay quyết định hoãn Redis trong MVP; thiết kế v1 hiện hành dùng Redis limiter và cache owned có phiên bản. Cấm cache nội dung Google vẫn áp dụng. Đây là hồ sơ lịch sử được chấp thuận 20-11-2026.
+
 - **Trạng thái:** Accepted
 - **Người quyết định:** Chủ dự án FoodRadar
 - **Ngày chấp thuận:** 2026-11-20

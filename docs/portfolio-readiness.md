@@ -1,5 +1,7 @@
 # Mức sẵn sàng và sức cạnh tranh của portfolio
 
+Các mốc M1/M1.5/M2/M2.5/M3/M4 và giờ mới nằm trong [roadmap](implementation-roadmap.md) (rà soát 06-12-2026, chờ duyệt). Không mốc nào đã đạt bằng chứng triển khai chỉ nhờ tài liệu hoặc static validation.
+
 Trạng thái: **Đánh giá thiết kế**, 01-12-2026. Không tuyên bố thứ hạng thị trường tuyển dụng, JD hiện hành hay phân vị ứng viên. Thang điểm này đánh giá kỹ thuật có thể chứng minh, không đếm công nghệ. Checkout đã kiểm tra chưa có ứng dụng Java.
 
 ## Thang điểm (mỗi hạng mục tối đa 10)

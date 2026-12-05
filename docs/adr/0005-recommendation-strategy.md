@@ -1,5 +1,7 @@
 # ADR-005: Strategy Pattern cho Recommendation Engine, chỉ chạy trên nguồn dữ liệu đủ quyền
 
+> Hiệu lực hiện hành: ADR-011 thay công thức điểm/confidence cho owned data trong cùng v1; Strategy Pattern và cấm chấm điểm Google vẫn áp dụng. Xem [danh mục ADR](README.md). Đây là hồ sơ lịch sử được chấp thuận 20-11-2026.
+
 - **Trạng thái:** Accepted; baseline offline, chưa production ranking
 - **Người quyết định:** Chủ dự án FoodRadar
 - **Ngày chấp thuận:** 2026-11-20

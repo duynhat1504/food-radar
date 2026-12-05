@@ -459,6 +459,7 @@ paths:
                     coverageNotice: Simulated catalog only; no real businesses.
                     datasetId: 11111111-1111-4111-8111-111111111111
                     datasetVersion: 33333333-3333-4333-8333-333333333333
+                    taxonomyVersion: taxonomy-v1
                     scoreVersion: relevance-owned-v1
                     configurationVersion: rank-config-1
                     normalizationVersion: vi-fold-1
@@ -705,7 +706,7 @@ paths:
       - Imports
       operationId: createImportJob
       summary: "Tạo công việc nhập liệu bền vững từ artifact được duyệt"
-      description: "Chỉ OPERATOR, với artifact bất biến đã đăng ký của chính mình, tối đa 100 MiB/50000 dòng NDJSON; không nhận URL/upload/path. Kiểm tra quyền nguồn. Cùng Idempotency-Key và payload chuẩn hóa trả cùng job 202 trong 30 ngày; payload khác trả 409. Mỗi dataset tối đa một job đang hoạt động và hàng đợi tối đa 100 job. Giao dịch commit job/phiên bản staging trước khi trả 202."
+      description: "Chỉ OPERATOR, với artifact bất biến đã đăng ký của chính mình, tối đa 100 MiB/50000 dòng NDJSON; không nhận URL/upload/path. Kiểm tra quyền nguồn. Cùng Idempotency-Key và payload chuẩn hóa trả cùng job 202 trong 30 ngày kể cả khi queue đầy; payload khác trả 409. Mỗi dataset tối đa một job đang hoạt động; toàn hệ thống tối đa 100 job PENDING/RUNNING/RETRYING. Đầy trả 503 IMPORT_QUEUE_FULL. Giao dịch commit job/phiên bản staging trước khi trả 202."
       security:
       - bearerAuth: []
       x-required-role: OPERATOR
@@ -820,7 +821,7 @@ paths:
       - Imports
       operationId: retryImportJob
       summary: "Thử lại job lỗi có thể retry của chính mình"
-      description: "Chỉ OPERATOR tạo job. FAILED có thể retry, artifact/nguồn/phiên bản nền bất biến hợp lệ sẽ chuyển sang RETRYING, đặt lại số lần thử tự động, tăng retryRequests thủ công tối đa 3. Gửi trùng khi đang chờ/đang retry/đang chạy trả 202 và không đặt lại. COMPLETED, lỗi không thể retry, phiên bản cũ hoặc vượt số lần thử thủ công trả 409. Không tạo phiên bản dataset hay import mới."
+      description: "Chỉ OPERATOR tạo job. FAILED có thể retry, artifact/nguồn/phiên bản nền bất biến hợp lệ sẽ chuyển sang RETRYING, đặt lại số lần thử tự động, tăng retryRequests thủ công tối đa 3. Chuyển FAILED→RETRYING dùng cùng admission nguyên tử 100 job PENDING/RUNNING/RETRYING; đầy trả 503 IMPORT_QUEUE_FULL và không đổi job. Gửi trùng khi đang chờ/đang retry/đang chạy trả 202 và không đặt lại. COMPLETED, lỗi không thể retry, phiên bản cũ hoặc vượt số lần thử thủ công trả 409. Không tạo phiên bản dataset hay import mới."
       security:
       - bearerAuth: []
       x-required-role: OPERATOR
@@ -1269,6 +1270,7 @@ components:
         atTime:
           type: string
           format: date-time
+          description: "Thời điểm dự định đến để tính giờ mở cửa từ snapshot hiện hành, trong khoảng requestTime ±7 ngày; không truy vấn lịch sử. Quyền nguồn và độ mới rating/giá xét tại requestTime của server."
       required:
       - sourceMode
       - datasetId
@@ -1519,11 +1521,15 @@ components:
           type: string
         configurationVersion:
           type: string
+        taxonomyVersion:
+          type: string
+          description: "Seed taxonomy bất biến dùng cho snapshot và ranking; thay đổi hợp đồng chờ chủ dự án duyệt."
         normalizationVersion:
           type: string
         evaluatedAt:
           type: string
           format: date-time
+          description: "Thời điểm đánh giá lịch mở cửa (requestedVisitTime); không phải thời điểm kiểm tra quyền nguồn hoặc độ mới rating/giá."
         personalizationApplied:
           type: boolean
         preferenceVersion:
@@ -1551,6 +1557,7 @@ components:
       - datasetVersion
       - scoreVersion
       - configurationVersion
+      - taxonomyVersion
       - normalizationVersion
       - evaluatedAt
       - personalizationApplied

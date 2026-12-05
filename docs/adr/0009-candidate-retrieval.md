@@ -1,5 +1,7 @@
 # ADR-009: Routing Nearby/Text và phạm vi cam kết tìm kiếm theo nguồn
 
+> Hiệu lực hiện hành: ADR-010 bổ sung catalog owned/PostGIS; routing Nearby/Text chỉ áp dụng nhánh Google, không thay truy hồi owned. Đây là hồ sơ lịch sử được chấp thuận 20-11-2026.
+
 - **Trạng thái:** Accepted; routing và metadata có điều kiện
 - **Người quyết định:** Chủ dự án FoodRadar
 - **Ngày chấp thuận:** 2026-11-20
