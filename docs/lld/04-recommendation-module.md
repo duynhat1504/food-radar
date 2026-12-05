@@ -1,47 +1,70 @@
-# FoodRadar — LLD 04: Recommendation trên dữ liệu sở hữu
+# LLD 04 — Gợi ý và cá nhân hóa
 
-> **Trạng thái:** Được chủ dự án chấp thuận · Giai đoạn 1D · Theo [ADR-005](../adr/0005-recommendation-strategy.md), [ADR-008](../adr/0008-rule-based-before-ai.md), [OpenAPI](../openapi.yaml). Chỉ chạy trên owned/licensed data có provenance; synthetic chỉ dùng test/demo tách biệt.
+Trạng thái: **Accepted v1** ngày 04-12-2026; ADR-011 thay cơ sở chấm điểm của ADR-005 cho v1. Chưa đo chỉ số chất lượng.
 
-## 1. Đầu vào, cổng dữ liệu và thứ tự
+## Trách nhiệm, hợp đồng và cấu trúc
 
-`recommendation.contract.OwnedPlaceRanker.rank(List<VerifiedOwnedCandidate>, OwnedRankingContext, OwnedRankingMode)` chỉ nhận ứng viên được `discovery` xác minh nguồn/quyền sử dụng. Chữ ký không nhận Google DTO; adapter Google không import recommendation. Discovery kiểm feature gate, bán kính nghiêm ngặt và hard filters trước khi rank. Không có ứng viên → mảng rỗng, không thêm Google/synthetic. Kết quả chỉ chứa ID ứng viên đầu vào và giá trị tính từ dữ liệu sở hữu.
+`OwnedPlaceRanker.rank(candidates, context, configuration)->RankedPage` là Java thuần, không gọi DB/Redis/HTTP. Candidate có placeId ổn định, phiên bản nguồn/dataset, khoảng cách mét chính xác, tag/rating/giá/trạng thái mở cửa đã xác minh và hạn hiệu lực từng trường. Context có bán kính, ý định chuẩn hóa, điều kiện cứng, PreferenceSnapshot tùy chọn, evaluatedAt và K được yêu cầu. Config có phiên bản thuật toán, trọng số, m/C, chuẩn hóa và taxonomy. Các lớp: FeatureExtractor, DistanceStrategy, AdjustedRatingStrategy, WeightedRelevanceStrategy, ReasonAssembler; chọn qua một bảng mode, không tạo abstraction cho từng phép tính.
 
-## 2. Hard filters và missing data
+```mermaid
+classDiagram
+    class VerifiedCandidate
+    class RankingContext
+    class FeatureVector { value; known; eligible }
+    class RankingStrategy { <<interface>> rank() }
+    class DistanceStrategy
+    class AdjustedRatingStrategy
+    class WeightedRelevanceStrategy
+    RankingStrategy <|.. DistanceStrategy
+    RankingStrategy <|.. AdjustedRatingStrategy
+    RankingStrategy <|.. WeightedRelevanceStrategy
+    VerifiedCandidate --> FeatureVector
+    RankingContext --> FeatureVector
+    WeightedRelevanceStrategy --> FeatureVector
+```
 
-`ST_DWithin` trên `geography` xác nhận bán kính; `distanceMeters` là đường chim bay trong tập sở hữu. `minRating` cần rating xác minh, `minUserRatingCount` cần số lượt xác minh, `openNow=true` cần trạng thái mở hiện hành đáng tin; null/không xác minh → loại. Query chỉ khớp tên/loại/menu có quyền lưu; không tuyên bố chắc chắn có món vì một từ khóa. `query+placeType` chỉ bật khi cả type/menu đã có nguồn gốc và chỉ mục hợp lệ, nếu không 422. Giá/budget không tham gia xếp hạng MVP.
+## Điều kiện cứng và ý nghĩa dữ liệu
 
-Soft signal thiếu không làm mất ứng viên nếu không có hard filter tương ứng: rating thiếu → `RatingScore=0.5`, category/context thiếu → 0.5; ghi tên trường vào `unknownFields` và giảm `confidence`. `openNow` chỉ được coi là đã xác minh nếu có nguồn hợp pháp và `open_status_checked_at` còn trong cửa sổ tươi mới được cấu hình (đề xuất tối đa 15 phút); dữ liệu cũ trở thành unknown. Tọa độ đã xác minh là bắt buộc cho tất cả chiến lược; thiếu tọa độ không phải ứng viên đủ điều kiện. Không xem null như điểm 0 hay dữ liệu Google thay thế.
+Catalog lọc bán kính chính xác, danh mục/loại tường minh, minRating/minCount, ngân sách và openNow **trước** ranking/ngưỡng ứng viên. Dữ kiện thiếu hoặc hết hạn không đạt điều kiện cứng đã yêu cầu. Danh mục là phân loại được xác nhận, không chứng minh có món trên thực đơn; khớp tên cũng không chứng minh món ăn. Giá là khoảng ước tính theo người, không bảo đảm hóa đơn. Trạng thái mở cửa được tính tại evaluatedAt từ lịch/ngoại lệ còn hiệu lực có ngưỡng, không cache cờ `open_now` như sự thật. Nhãn ăn kiêng là preference mềm, không bảo đảm an toàn dị ứng.
 
-## 3. Ba chiến lược
+## Đặc trưng, chuẩn hóa và công thức
 
-| Mode | Công thức/thứ tự | Trường phản hồi |
+| Đặc trưng | Giá trị [0,1] | Điều kiện dùng / khi không biết |
 |---|---|---|
-| `DISTANCE` | `ST_Distance` mét tăng dần, chỉ trên ứng viên trong bán kính | `distanceMeters`; `foodRadarScore=null`, `scoreVersion=distance-owned-v1` |
-| `RATING` | Bayes `R_adj = v/(v+20)*R + 20/(v+20)*4.0` giảm dần; rating thiếu xếp cuối | `ownedRating` là rating gốc nếu có; `foodRadarScore=null`, `scoreVersion=adjusted-rating-owned-v1`; UI ghi rõ thứ tự dựa trên điểm điều chỉnh, không trình bày `ownedRating` như giá trị đã điều chỉnh |
-| `RELEVANCE` | `S=.40*RatingScore+.30*DistanceScore+.20*CategoryScore+.10*ContextScore`, giảm dần | `foodRadarScore` trong [0,1], `scoreVersion=relevance-owned-v1` |
+| d khoảng cách | max(0,1-metres/radius) | Luôn đủ điều kiện và đã biết sau truy hồi không gian |
+| r rating | (v*R + m*C)/(v+m)/5 | Luôn đủ điều kiện; chỉ biết khi R và count hợp pháp, cùng thang, còn hiệu lực, v>0; nếu không dùng 0,5 và báo thiếu |
+| q văn bản | 1 khi tên/alias xác minh khớp chính xác sau chuẩn hóa; 0,8 khi chứa chuỗi; còn lại dùng trigram similarity | Chỉ dùng khi query không rỗng; sau truy hồi đã chuẩn hóa thì không có trạng thái chưa biết |
+| p preferences | Trung bình mức khớp trên các nhóm ẩm thực/ăn kiêng được cung cấp | Chỉ dùng khi personalize=true và có nhóm hợp lệ; không khớp đã biết=0, khớp=1, thiếu tag địa điểm=0,5 |
+| b ngân sách tùy chọn | 1 nếu priceMax xác minh≤ngân sách lưu; 0 nếu priceMin>ngân sách; giao nhau=0,5 | Chỉ dùng khi cá nhân hóa và có ngân sách lưu; thiếu giá=0,5 |
+| o ngữ cảnh mở cửa | 1 mở, 0 đóng | Luôn đủ điều kiện; không biết/hết hạn=0,5 |
 
-`RatingScore=R_adj/5` khi có rating hợp lệ và `v>0`; thiếu rating/count hoặc `v=0` → 0.5 và xếp cuối trong mode `RATING`. `DistanceScore=max(0,1-distance/radius)` với radius >0. `CategoryScore=1` khi `placeType` người dùng chọn khớp category đã xác minh; `0` khi biết rõ không khớp; `0.5` khi không chọn type hoặc category chưa biết. Nếu `placeType` là hard filter, các mismatch đã bị loại trước ranking. `ContextScore=1` khi trạng thái mở cửa được xác minh là đang mở tại thời điểm tìm; `0` khi biết đang đóng; `0.5` khi không có trạng thái đáng tin/còn hạn. `openNow=true` là hard filter nên chỉ ứng viên đã xác minh mở mới qua. V1 không tự đọc preferences đã lưu; context không suy ra từ hành vi người dùng. Dữ liệu rating đầu vào 0–5, count >=0; m=20, C=4.0 là baseline synthetic, không phải trung bình Google. Kết quả làm tròn score chỉ khi serialize, comparator dùng giá trị không làm tròn để tránh tie giả.
+Trọng số ban đầu `d=.30,r=.25,q=.20,p=.15,b=.05,o=.05`. Bỏ đặc trưng **không đủ điều kiện** và chuẩn hóa lại theo tổng trọng số còn lại; **không** bỏ đặc trưng đủ điều kiện nhưng thiếu dữ liệu (nó nhận 0,5 và được công bố). `S=sum(w_i*x_i)/sum(w_eligible)`. `m=20,C=4.0` là prior baseline cho dữ liệu giả lập; nguồn thật cần thang rating so sánh được và prior được review. Không gộp rating của dataset không tương thích. Kiểm tra tham số từ chối NaN, trọng số âm/tất cả bằng 0 và prior sai. So sánh khoảng cách trước khi làm tròn lúc tuần tự hóa.
 
-Tie-breaker xác định: khóa chính theo mode; sau đó số review có dữ liệu giảm, khoảng cách tăng, `(provider, providerPlaceId)` theo thứ tự từ điển tăng. Với `RATING` missing luôn sau known kể cả tie; với `DISTANCE`, review count chỉ phụ. Cùng dữ liệu, mode và version phải cho cùng thứ tự. `reasons` chỉ nêu dữ kiện đã xác minh (ví dụ "cách điểm đã chọn 420 m"); không viết lý do cho field missing. `confidence` là độ đầy đủ bằng chứng, không phải xác suất quán ngon: thử nghiệm HIGH khi >=100 reviews và không thiếu tín hiệu, MEDIUM khi >=20 và thiếu tối đa một tín hiệu, còn lại LOW. Không tuyên bố chất lượng thực tế từ mức này.
+Thang khoảng cách/rating cố định giữ ổn định giữa các tập ứng viên. Min-max theo tập ứng viên có thể đảo thứ tự khi xuất hiện điểm cực trị không liên quan và chia cho 0 khi mọi giá trị bằng nhau nên không chọn. Z-score không bị chặn và phụ thuộc quần thể; sigmoid/log số review cần hiệu chuẩn/đặt phiên bản. Số review thô không phải xác suất phù hợp. `knownFeatureCount/eligibleFeatureCount` và `missingFeatures` chỉ mô tả bằng chứng; bỏ nhãn confidence LOW/MEDIUM/HIGH cũ. Giá trị trung tính có trọng số vẫn có thể ưu tiên dữ liệu thiếu hơn dữ liệu xấu đã biết; đánh giá theo nhóm thiếu dữ liệu thay vì che giới hạn này.
 
-## 4. Bộ dữ liệu synthetic chuẩn cho kiểm thử
+DISTANCE: mét chính xác tăng dần. RATING: rating Bayesian đã biết giảm dần, không biết xếp cuối. RELEVANCE: S giảm dần. Khi hòa: số review xác minh giảm dần (thiếu=-1), mét tăng dần, placeId ổn định theo thứ tự chữ. Comparator dùng giá trị double/decimal chưa làm tròn nhất quán; chỉ trả điểm làm tròn 6 chữ số và khoảng cách đến mét gần nhất. Chỉ trả score cho RELEVANCE. Lý do là template xác định dựa trên dữ kiện đóng góp đã biết, tối đa 3; không mô tả ẩm thực/ngân sách/giờ thiếu như lợi ích.
 
-Tạo fixture bằng ID `synthetic-*`, `origin=SYNTHETIC`, `licenseScope=TEST_ONLY`; tâm `(10.7769,106.7009)`, bán kính kiểm thử 3000 m. Dùng PostGIS tính khoảng cách thực trong test, không hard-code mét từ độ kinh/vĩ tuyến. Các bản ghi sau đủ để thử từng nhánh (`openNow` là dữ liệu giả lập có dấu thời gian kiểm tra cố định):
+Cold start: personalize=false hoặc không có trường lưu áp dụng thì bỏ p/b, giữ query và khoảng cách/rating/giờ. Trả `personalizationApplied=false` và thông báo preferences rỗng. Không bịa lịch sử. Ghép theo nội dung là so tag tường minh này; mô hình cộng tác/học, exploration và diversity reranking tắt/P2 tới khi nhãn chứng minh giá trị tăng thêm. Thử nghiệm diversity MMR tương lai phải giữ điều kiện cứng và báo mất mát NDCG, không tự bật.
 
-| ID | Vĩ độ, kinh độ | Rating/reviews | Type, openNow | Mục đích |
-|---|---|---|---|---|
-| `synthetic-near` | 10.7770, 106.7010 | 4.5 / 120 | restaurant, true | baseline đầy đủ |
-| `synthetic-far` | 10.8000, 106.7009 | 4.5 / 120 | restaurant, true | distance monotonic |
-| `synthetic-sparse` | 10.7780, 106.7010 | 5.0 / 2 | restaurant, true | Bayesian giảm thiên lệch ít reviews |
-| `synthetic-steady` | 10.7780, 106.7020 | 4.7 / 1200 | restaurant, true | so với sparse |
-| `synthetic-no-rating` | 10.7790, 106.7020 | null / null | cafe, false | soft neutral, hard rating filter loại |
-| `synthetic-unknown-open` | 10.7800, 106.7020 | 4.2 / 50 | bakery, null | hard open filter loại |
-| `synthetic-outside` | 10.9000, 106.7009 | 4.9 / 500 | restaurant, true | strict radius loại |
-| `synthetic-tie-a` | 10.7775, 106.7015 | 4.0 / 40 | cafe, true | lexical tie-breaker |
-| `synthetic-tie-b` | 10.7775, 106.7015 | 4.0 / 40 | cafe, true | lexical tie-breaker |
+## Trình tự, giao dịch và tranh chấp
 
-Fixture chỉ có trong test resources hoặc demo cô lập có banner "Dữ liệu giả lập"; production profile phải từ chối `origin=SYNTHETIC` cả ở import và query. Không lấy kết quả Google làm fixture hoặc tập đánh giá.
+```mermaid
+sequenceDiagram
+    participant D as Discovery
+    participant F as FeatureExtractor
+    participant S as Strategy
+    participant E as ReasonAssembler
+    D->>F: ứng viên/ngữ cảnh/cấu hình bất biến
+    F->>S: vector đặc trưng đủ điều kiện/đã biết
+    S->>S: heap top-K + so sánh xác định
+    S->>E: top-K và dữ kiện
+    E-->>D: bản ghi có điểm, bằng chứng thiếu, phiên bản
+```
 
-## 5. Kiểm thử và tiêu chí nghiệm thu
+Không có giao dịch hoặc trạng thái mutable dùng chung. Cấu hình là đối tượng bất biến đã xác minh, chuyển nguyên tử giữa các request; Redis không phải nguồn sự thật của cấu hình. F cố định, M≤5.000: thời gian O(MF+M log K), bộ nhớ O(MF+K) có ngưỡng. Tính điểm bằng SQL nhanh hơn chỉ là phương án benchmark, không phải thuật toán thứ hai thiếu đồng bộ. Top-K chính xác cần toàn bộ ứng viên đủ điều kiện; truy vấn dày trả lỗi tràn thay vì âm thầm mất quán xa nhưng phù hợp.
 
-Property tests cho score [0,1], khoảng cách tăng khiến relevance không tăng khi tín hiệu khác cố định, Bayes làm `5.0/2` thấp hơn `4.7/1200`, stable tie, missing field, hard filter, empty set và no Google DTO. Golden output phải gắn `scoreVersion`; thay trọng số hoặc luật tie cần version mới. Precision@K/NDCG@K chỉ báo khi có nhãn độc lập và dữ liệu hợp pháp theo [kế hoạch đánh giá](../recommendation-evaluation.md). Nguồn public vẫn bị chặn đến khi provenance và release gate đạt.
+## Lỗi, cấu hình, test và nghiệm thu
+
+Cấu hình triển khai sai làm readiness thất bại; bất biến candidate sai là lỗi nội bộ và tín hiệu telemetry, không tự đoán dữ liệu. Không có ứng viên trả `[]`. Các phiên bản: `relevance-owned-v1`, `distance-owned-v1`, `adjusted-rating-owned-v1`; cấu hình `rank-config-1`, chuẩn hóa `vi-fold-1`. Mọi đổi trọng số/prior/quy tắc thiếu/hòa/taxonomy phải đổi phiên bản.
+
+T-RANK-01: giới hạn điểm, từ chối bán kính 0, khoảng cách đơn điệu khi dữ kiện khác cố định, Bayesian giảm thiên lệch rating ít review, hòa điểm ổn định, rating/count chưa biết, đặc trưng tắt và từ chối NaN. T-RANK-02: cá nhân hóa/cold start cho khách và lý do đúng 100% dữ kiện. T-RANK-03: cùng phiên bản/thời điểm/đầu vào lặp lại cho kết quả giống nhau. T-EVAL-01 dùng nhãn/ablation độc lập, không lấy đầu ra mong đợi từ cùng hàm tính điểm; xem [kế hoạch đánh giá](../recommendation-evaluation.md).

@@ -1,31 +1,32 @@
-# FoodRadar — LLD 07: Favorites
+# LLD 07 — Yêu thích và phân trang keyset
 
-> **Trạng thái:** Được chủ dự án chấp thuận · Giai đoạn 1B · Theo [OpenAPI](../openapi.yaml), [ADR-003](../adr/0003-postgresql-primary-database.md), [08-database-design.md](08-database-design.md).
+Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-015. Module chỉ lưu tham chiếu và kiểm tra quyền sở hữu, không tự lấy nội dung địa điểm. Interface dọn công khai `FavoritesDataRemoval.removeAllForUser(userId)` chỉ dành cho điều phối profile.
 
-## 1. Quyền sở hữu và dữ liệu
+## Đầu vào/đầu ra, dữ liệu và thuật toán
 
-`favorites.api` sở hữu `GET/POST /favorites`, `DELETE /favorites/{favoriteId}`; `favorites.contract.FavoritesDataRemoval` chỉ cho bộ điều phối xóa tài khoản. Bảng `favorite_places` chứa `id,user_id,provider,provider_place_id,created_at`. Với Google, ID là opaque; tuyệt đối không lưu displayName, rating, review, tọa độ, ảnh hoặc payload. `FOODRADAR_OWNED` là tham chiếu ID nội bộ nhưng không biến dữ liệu Google thành owned. Listing không hydrate chi tiết Google; client gọi endpoint Details khi người dùng mở mục.
+POST chỉ nhận provider và providerPlaceId mờ (1..255 ký tự). Các provider: GOOGLE_PLACES, FOODRADAR_OWNED, SYNTHETIC; loại cuối chỉ ở demo cô lập. Không hỏi provider lúc insert; ID mồ côi có thể trả 404 khi mở Details sau này. Constraint unique(user_id,provider,provider_place_id) quyết định trùng: một request 201, request sau 409. Tối đa 1000 mục/user (kiểm tra dưới khóa vòng đời); vượt ngưỡng trả 422 FAVORITE_LIMIT_REACHED. `Location` của insert thành công là ID tài nguyên, không phải một operation GET mới.
 
-```java
-// com.foodradar.favorites.contract; public trong tệp Java riêng khi triển khai.
-interface FavoritesDataRemoval { void removeAllForUser(UUID userId); }
+GET trả `{items,nextCursor}`, limit mặc định 20/tối đa 100, sắp xếp `created_at DESC,id DESC`. Cursor chứa cặp cuối và user phát hành, chữ ký HMAC, phiên bản và hạn 24 giờ; base64url mờ, không chứa email/token. Cursor sai/hết hạn/khác user trả 400. Predicate SQL `(created_at,id)<(:createdAt,:id)` cùng điều kiện user; lấy limit+1 để tạo nextCursor. Không dùng offset hoặc gọi Google Details hàng loạt. Bản thêm đồng thời có thể chỉ xuất hiện ở lần liệt kê mới; xóa làm trang ngắn hơn. Không hứa snapshot ổn định qua nhiều trang.
+
+## Cấu trúc, trình tự và giao dịch
+
+Controller → FavoritesUseCase → repository của chính module; identity cung cấp user hiện tại và mutation guard. Model gồm Reference/FavoritePage/CursorPayload, không có trường hiển thị Google.
+
+```mermaid
+sequenceDiagram
+    participant U as Người dùng
+    participant F as Favorites
+    participant I as Identity
+    participant DB as PostgreSQL
+    U->>F: POST reference
+    F->>I: khóa user đang hoạt động trong giao dịch chung
+    F->>DB: kiểm tra ngưỡng rồi insert tham chiếu unique
+    DB-->>F: commit hoặc xung đột constraint
+    F-->>U: 201 / 409 / 422
 ```
 
-## 2. Ca sử dụng
+DELETE dùng ID **và** user hiện tại; 204 nếu đã xóa, 404 nếu không có/thuộc người khác. Mọi mutation khóa user trước, giao dịch ngắn, việc dọn tham gia giao dịch profile. Lượt đọc dùng projection/chỉ mục `ix_favorite_page`, thường O(log N + kích thước trang), không có N+1 lấy Details. Không cần cache.
 
-| Thao tác | Hành vi | Kết quả |
-|---|---|---|
-| GET | Lấy `userId` từ identity; `WHERE user_id=:currentUser`, sắp `created_at DESC,id DESC` | 200 mảng tham chiếu, 401 nếu chưa xác thực |
-| POST | Validate provider enum và ID 1–255; khóa user ACTIVE, chèn `(userId,provider,providerPlaceId)` | 201 `Favorite` + Location; trùng 409; 400/401 |
-| DELETE | Khóa user, `DELETE WHERE id=:id AND user_id=:currentUser` | 204 nếu xóa một dòng; 404 nếu không có hoặc thuộc người khác; 401 |
-| `removeAllForUser` | Gọi trong giao dịch xóa tài khoản, xóa theo user ID | Không tạo endpoint HTTP; lặp lại an toàn khi dọn dẹp |
+## Lỗi, cấu hình và nghiệm thu test
 
-Không gọi Google để kiểm Place ID khi lưu; tham chiếu có thể hết hạn và Details sau này trả 404. Không trả thông tin sở hữu của user khác qua khác biệt lỗi. `Location` chỉ trỏ tới favorite vừa tạo, không tới Google URL.
-
-## 3. Concurrency và lỗi
-
-Unique `(user_id,provider,provider_place_id)` ở DB là nguồn quyết định. Hai POST trùng đồng thời: một 201, một 409 từ constraint `uq_favorite_reference`; không phụ thuộc pre-check. Khóa `users` trước mutation bảo đảm không chen thêm sau xóa tài khoản, theo thứ tự khóa ở [08](08-database-design.md). DELETE đồng thời cùng ID: một 204, một 404. Lỗi SQL constraint khác không bị ánh xạ chung thành 409. Giao dịch cleanup tham gia transaction profile, không commit riêng.
-
-## 4. Kiểm thử nghiệm thu
-
-Testcontainers kiểm unique race, hai user cùng lưu một Place ID, ownership GET/DELETE, delete đồng thời, rollback xóa tài khoản và schema không có trường Google payload. Contract test xác nhận 201/204/400/401/404/409, Location, thứ tự list và không gọi Google lúc list/save.
+400 tham chiếu/cursor sai, 401 phiên sai, 404 khi xóa để che quyền sở hữu, 409 chỉ cho constraint unique có tên đúng, 422 vượt ngưỡng, 429 giới hạn, 503 DB. Không ánh xạ mọi SQLSTATE23505 thành xung đột favorite. T-FAV-01: race trùng, hai user cùng ID provider, timestamp bằng nhau, sửa cursor/cô lập user/hết hạn, thêm/xóa khi phân trang, ngưỡng 1000 và rollback xóa; xác nhận mọi operation favorite gọi Google 0 lần.

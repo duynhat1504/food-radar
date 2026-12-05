@@ -2,23 +2,24 @@ openapi: 3.0.3
 info:
   title: FoodRadar API
   version: 1.0.0
-  description: FoodRadar MVP API v1 Accepted 2026-11-20. GOOGLE_DISCOVERY preserves Google results; OWNED_DATA permits scoring
-    only on legitimately owned/licensed data. No implementation or licensing approval is claimed.
+  description: "Bản thiết kế lại của hợp đồng v1, lập ngày 2026-12-01 và được chủ dự án chấp thuận ngày 2026-12-04 (ADR-010..015). V1 chưa có API hay client đã triển khai. Bản thiết kế v1 trước khi sửa được lưu trong docs/history/openapi-v1.yaml. Chọn nguồn tường minh, kết quả theo nguồn, tùy chọn có phiên bản, danh sách yêu thích phân trang keyset và công việc nhập liệu bền vững của operator. Không xếp hạng/lưu cache nội dung Google. Xem docs/lld/09-api-error-contracts.md về ngữ nghĩa operation."
 servers:
 - url: http://localhost:8081
-  description: Local development; public base URL configured at deployment
+  description: "Phát triển cục bộ; URL công khai được cấu hình khi triển khai."
 tags:
 - name: Auth
 - name: Profile
 - name: Places
 - name: Favorites
+- name: Catalog
+- name: Imports
 paths:
   /api/v1/auth/register:
     post:
       tags:
       - Auth
       operationId: register
-      summary: Register account
+      summary: "Đăng ký tài khoản"
       security:
       - {}
       requestBody:
@@ -29,25 +30,38 @@ paths:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
         '201':
-          description: Registered, do not log in automatically
+          description: "Đã đăng ký; không tự động đăng nhập."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfile'
-        '400': &id001
+        '400':
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: identity
+        transaction: register insert; hash before transaction
+        retry: Duplicate normalized email409; no blind retry
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-AUTH-01
+        sideEffects: register insert; hash before transaction
   /api/v1/auth/login:
     post:
       tags:
       - Auth
       operationId: login
-      summary: Log in; set refresh/csrf cookies
-      description: Access token in response; rotating opaque refresh cookie HttpOnly Secure SameSite; JS-readable csrf cookie.
-        Never return refresh token in JSON.
+      summary: "Đăng nhập và đặt cookie refresh/csrf"
+      description: "Access token nằm trong response; cookie refresh opaque được luân chuyển với HttpOnly Secure SameSite; cookie csrf cho phép JavaScript đọc. Không trả refresh token trong JSON."
       security:
       - {}
       requestBody:
@@ -58,92 +72,190 @@ paths:
               $ref: '#/components/schemas/LoginRequest'
       responses:
         '200':
-          description: Access token + cookies
+          description: "Access token và cookie."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccessTokenResponse'
-        '400': *id001
-        '401': &id002
+          headers:
+            Set-Cookie:
+              description: "Nhiều trường Set-Cookie: fr_refresh Secure HttpOnly SameSite=Strict Path=/api/v1/auth; fr_csrf Secure SameSite=Strict Path=/, JavaScript đọc được. Cookie chỉ cho host hiện tại; khi xóa dùng cùng các path."
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: identity
+        transaction: user lock then family/token creation
+        retry: Repetition creates a separate session; do not auto retry
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-AUTH-01
+        sideEffects: user lock then family/token creation
   /api/v1/auth/refresh:
     post:
       tags:
       - Auth
       operationId: refreshSession
-      summary: Rotate refresh token and issue access token
-      description: One-time refresh rotation, detect replay and revoke affected session.
+      summary: "Luân chuyển refresh token và cấp access token"
+      description: "Luân chuyển một lần, token family tối đa 30 ngày. Dùng lại đồng thời sẽ thu hồi cả family; commit việc thu hồi trước khi trả 401. Chỉ đặt cookie sau commit. Client tuần tự hóa refresh và không tự động retry khi chưa rõ kết quả."
       security:
       - refreshCookie: []
-      parameters: &id003
+      parameters:
       - name: X-CSRF-Token
         in: header
         required: true
-        description: Double-submit csrf cookie + Origin check.
+        description: "Kiểm tra cookie csrf kiểu double-submit và Origin."
         schema:
           type: string
           minLength: 16
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uri
+        description: "Danh sách origin được phép phải khớp chính xác. Thiếu/sai trả 403. Header CSRF cũng phải khớp cookie CSRF có chữ ký và gắn với family."
       responses:
         '200':
-          description: New access token; rotated refresh/csrf cookies
+          description: "Access token mới; cookie refresh/csrf đã luân chuyển."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/AccessTokenResponse'
-        '401': *id002
+          headers:
+            Set-Cookie:
+              description: "Nhiều trường Set-Cookie: fr_refresh Secure HttpOnly SameSite=Strict Path=/api/v1/auth; fr_csrf Secure SameSite=Strict Path=/, JavaScript đọc được. Cookie chỉ cho host hiện tại; khi xóa dùng cùng các path."
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+                enum:
+                - no-store
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: CSRF/Origin check failed
+          description: "Kiểm tra CSRF/Origin không đạt."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: identity
+        transaction: user/family/token locks; typed replay commit
+        retry: Single-use; no automatic retry after uncertain outcome
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-AUTH-02
+        sideEffects: user/family/token locks; typed replay commit
   /api/v1/auth/logout:
     post:
       tags:
       - Auth
       operationId: logout
-      summary: Revoke refresh session and clear cookies
-      description: No request body. Logout is server-side refresh session revocation.
+      summary: "Thu hồi phiên refresh và xóa cookie"
+      description: "Không có request body. Logout thu hồi phiên refresh phía server."
       security:
       - refreshCookie: []
-      parameters: *id003
+      parameters:
+      - name: X-CSRF-Token
+        in: header
+        required: true
+        description: "Kiểm tra cookie csrf kiểu double-submit và Origin."
+        schema:
+          type: string
+          minLength: 16
+      - name: Origin
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uri
+        description: "Danh sách origin được phép phải khớp chính xác. Thiếu/sai trả 403. Header CSRF cũng phải khớp cookie CSRF có chữ ký và gắn với family."
       responses:
         '204':
-          description: Cookie cleared; refresh session revoked
-        '401': *id002
+          description: "Đã xóa cookie và thu hồi phiên refresh."
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
-          description: CSRF/Origin check failed
+          description: "Kiểm tra CSRF/Origin không đạt."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: identity
+        transaction: family revoke commit; clear cookies
+        retry: Revoked valid family may return204; invalid cookie401
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-AUTH-02
+        sideEffects: family revoke commit; clear cookies
   /api/v1/users/me:
     get:
       tags:
       - Profile
       operationId: getMe
-      summary: Current authenticated user
+      summary: "Người dùng đã xác thực hiện tại"
       security:
       - bearerAuth: []
       responses:
         '200':
-          description: Current user
+          description: "Người dùng hiện tại."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserProfile'
-        '401': *id002
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: profile
+        transaction: authoritative identity read
+        retry: Safe read
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-SEC-01
+        sideEffects: authoritative identity read
     delete:
       tags:
       - Profile
       operationId: deleteMe
-      summary: Delete own account and personal data
-      description: 'MVP: delete user profile, preferences, favorites, refresh sessions; any retained technical backups follow
-        public retention policy.'
+      summary: "Xóa tài khoản và dữ liệu cá nhân của chính mình"
+      description: "Xóa nguyên tử profile, tùy chọn, yêu thích, session token, family và tài khoản trong DB chính; tách định danh operator qua hợp đồng ingestion. Cần xác nhận. Không tuyên bố xóa bất đồng bộ."
       security:
       - bearerAuth: []
       requestBody:
@@ -154,31 +266,67 @@ paths:
               $ref: '#/components/schemas/DeleteAccountRequest'
       responses:
         '204':
-          description: Account deletion scheduled/completed according to documented retention and backup policy; use explicit
-            implementation semantics before release
-        '400': *id001
-        '401': *id002
+          description: "Đã commit xóa dữ liệu cá nhân trong cơ sở dữ liệu chính và xóa cookie xác thực. Bản sao lưu hết hạn/được đối soát theo chính sách tài liệu, không tuyên bố đã xóa tức thì ở mọi nơi."
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: profile
+        transaction: coordinated owner deletion transaction
+        retry: 204 committed; repeat with revoked auth401
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-DELETE-01
+        sideEffects: coordinated owner deletion transaction
   /api/v1/users/me/preferences:
     get:
       tags:
       - Profile
       operationId: getPreferences
-      summary: Get preferences
+      summary: "Lấy tùy chọn"
       security:
       - bearerAuth: []
       responses:
         '200':
-          description: Preference data
+          description: "Dữ liệu tùy chọn."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserPreferences'
-        '401': *id002
+          headers:
+            ETag:
+              description: "Phiên bản tùy chọn dạng số nguyên có dấu nháy, gồm \"0\" khi chưa có bản ghi."
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: profile
+        transaction: versioned read
+        retry: Safe read
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-PREF-01
+        sideEffects: versioned read
     put:
       tags:
       - Profile
       operationId: putPreferences
-      summary: Replace preferences
+      summary: "Thay thế tùy chọn"
       security:
       - bearerAuth: []
       requestBody:
@@ -186,27 +334,58 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UserPreferences'
+              $ref: '#/components/schemas/PreferencesWrite'
       responses:
         '200':
-          description: Updated preferences
+          description: "Tùy chọn đã cập nhật."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/UserPreferences'
-        '400': *id001
-        '401': *id002
+          headers:
+            ETag:
+              description: "Phiên bản tùy chọn dạng số nguyên có dấu nháy, gồm \"0\" khi chưa có bản ghi."
+              schema:
+                type: string
+                pattern: ^"[0-9]+"$
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '428':
+          $ref: '#/components/responses/PreconditionRequired'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - name: If-Match
+        in: header
+        required: true
+        schema:
+          type: string
+          pattern: ^"[0-9]+"$
+        description: "Đúng một phiên bản lấy từ GET. Thiếu trả 428; sai dạng trả 400; cũ trả 412. Không dùng ký tự đại diện."
+      description: "Thay thế tùy chọn của chính mình trong một giao dịch với so khớp phiên bản lạc quan. Mảng bỏ qua trở thành rỗng; ngân sách bỏ qua trở thành null. Chỉ dùng ID taxonomy đã đăng ký. Trả phiên bản và ETag mới."
+      x-policy:
+        owner: profile
+        transaction: user lock and If-Match compare/update
+        retry: Reread on412; lost response reconcile GET
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-PREF-01
+        sideEffects: user lock and If-Match compare/update
   /api/v1/places/search:
     post:
       tags:
       - Places
       operationId: searchPlaces
-      summary: Tìm địa điểm theo nguồn; giữ thứ tự Google hoặc tính ranking trên dữ liệu sở hữu
-      description: 'GOOGLE_DISCOVERY: max 1 Google Search call (Nearby when blank query, Text when nonblank); provider order,
-        no derived scores/distance, Text radius is bias only and an explicit location in query can override that bias.
-        OWNED_DATA: strict radius & validated ranking on owned/licensed data; when the lawful owned source is disabled
-        or unavailable, return 503 OWNED_SOURCE_UNAVAILABLE without falling back to Google or synthetic places. 422 for unsupported combinations. No
-        automatic retry of provider search in MVP; no guarantee of full geographic coverage.'
+      summary: "Tìm kiếm từ nguồn chỉ định với thông tin vùng phủ trung thực"
+      description: "Hợp kiểu request/kết quả theo nguồn. GOOGLE_DISCOVERY giữ thứ tự nhà cung cấp, chỉ gọi một lần, không xếp hạng/lọc/lưu cache cục bộ; Text chỉ thiên về bán kính. OWNED_DATA/SYNTHETIC lấy toàn bộ ứng viên đủ điều kiện tối đa 5000 rồi xếp hạng top-K, không phân trang. Vượt ngưỡng trả 422 SEARCH_TOO_BROAD, không trả kết quả dở dang. Mọi điều kiện lọc cứng áp dụng trước giới hạn. Bearer tùy chọn nhưng sai trả 401, không chuyển thành khách. Trường không tương thích đã biết trả 422; trường sai dạng hoặc không biết trả 400."
       security:
       - {}
       - bearerAuth: []
@@ -241,34 +420,52 @@ paths:
                   sourceMode: OWNED_DATA
                   minRating: 4.3
                   rankingMode: RELEVANCE
+                  datasetId: 11111111-1111-4111-8111-111111111111
       responses:
         '200':
-          description: Kết quả trong candidate retrieved, không exhaustive. Google Text không bảo đảm tất cả trong bán kính.
+          description: "Top-K theo nguồn; không tuyên bố bao phủ đầy đủ cả thành phố."
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/SearchResponse'
-              example:
-                requestId: 2c17262d-2e59-438a-9435-781c2e70e019
-                sourceMode: GOOGLE_DISCOVERY
-                retrievalMode: GOOGLE_TEXT
-                rankingMode: PROVIDER_ORDER
-                scoreVersion: null
-                radiusPolicy: PROVIDER_BIAS_ONLY
-                isRadiusStrict: false
-                isExhaustive: false
-                candidateCount: 1
-                coverageNotice: Text Search ưu tiên vị trí, có thể trả quán ngoài bán kính; không phải danh sách đầy đủ.
-                providerAttribution:
-                  googleLogoRequired: true
-                  googleMapRequiredIfMapped: true
-                  thirdPartyAttributionsRequired: true
-                results:
-                - provider: GOOGLE_PLACES
-                  providerPlaceId: example-id
-                  displayName: Địa điểm minh họa (API example, không phải kết quả live)
-                  googleMapsUri: https://maps.google.com/
-                  attributions: []
+              examples:
+                googleText:
+                  value:
+                    requestId: 22222222-2222-4222-8222-222222222222
+                    sourceMode: GOOGLE_DISCOVERY
+                    retrievalMode: GOOGLE_TEXT
+                    rankingMode: PROVIDER_ORDER
+                    radiusPolicy: PROVIDER_BIAS_ONLY
+                    isRadiusStrict: false
+                    isExhaustive: false
+                    candidateCount: 0
+                    coverageNotice: Provider bias only; may return places outside radius.
+                    providerAttribution:
+                      googleLogoRequired: true
+                      googleMapRequiredIfMapped: true
+                      thirdPartyAttributionsRequired: true
+                    results: []
+                syntheticEmpty:
+                  value:
+                    requestId: 22222222-2222-4222-8222-222222222222
+                    sourceMode: SYNTHETIC
+                    retrievalMode: OWNED_POSTGIS
+                    rankingMode: RELEVANCE
+                    radiusPolicy: FOODRADAR_ENFORCED
+                    isRadiusStrict: true
+                    isExhaustive: false
+                    candidatePoolComplete: true
+                    candidateCount: 0
+                    coverageNotice: Simulated catalog only; no real businesses.
+                    datasetId: 11111111-1111-4111-8111-111111111111
+                    datasetVersion: 33333333-3333-4333-8333-333333333333
+                    scoreVersion: relevance-owned-v1
+                    configurationVersion: rank-config-1
+                    normalizationVersion: vi-fold-1
+                    evaluatedAt: '2026-12-01T05:00:00Z'
+                    personalizationApplied: false
+                    synthetic: true
+                    results: []
         '400':
           $ref: '#/components/responses/BadRequest'
         '429':
@@ -281,14 +478,25 @@ paths:
           $ref: '#/components/responses/ProviderTimeout'
         '422':
           $ref: '#/components/responses/Unprocessable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: discovery
+        transaction: bounded snapshot or cost reserve before external call
+        retry: POST query read-only except admission counters; each retry can cost
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-API-02
+        sideEffects: bounded snapshot or cost reserve before external call
   /api/v1/places/{provider}/{placeId}:
     get:
       tags:
       - Places
       operationId: getPlaceDetails
       summary: Lấy thông tin chi tiết hiện hành của một quán
-      description: Read-through per user interaction. For Google no place payload persistence; attribution/branding required.
-        Owned uses own licensed database. 404 if ref cannot be resolved.
+      description: "Tương tác mở chi tiết chủ động của người dùng. Google chỉ gọi thật một lần, dùng trường/ghi nguồn cố định, không lưu nội dung. Nguồn sở hữu giải ID ổn định sang phiên bản dữ liệu đang hoạt động và được phép; có thể dùng cache bất biến sau khi DB kiểm tra quyền. ID lạ/không hoạt động trả 404, nguồn không sẵn sàng trả 503. SYNTHETIC chỉ cho demo."
       security:
       - {}
       - bearerAuth: []
@@ -314,34 +522,73 @@ paths:
           $ref: '#/components/responses/Unavailable'
         '504':
           $ref: '#/components/responses/ProviderTimeout'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: discovery
+        transaction: metadata read/cache or separate cost reservation
+        retry: Each Google retry can cost; no server auto retry
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-GOOGLE-01
+        sideEffects: metadata read/cache or separate cost reservation
   /api/v1/favorites:
     get:
       tags:
       - Favorites
       operationId: listFavorites
       summary: Liệt kê tham chiếu quán đã lưu của tài khoản
-      description: Chỉ trả Place ID và thời điểm lưu; client gọi chi tiết khi cần dữ liệu quán mới. Only opaque (provider,providerPlaceId)
-        ref is persisted; never persist Google displayName/rating/coordinates.
+      description: "Chỉ trả Place ID và thời điểm lưu; client gọi chi tiết khi cần dữ liệu quán mới. Chỉ lưu tham chiếu opaque (provider,providerPlaceId); không lưu displayName/rating/tọa độ của Google."
       security:
       - bearerAuth: []
       responses:
         '200':
-          description: Danh sách tham chiếu theo thời gian lưu giảm dần.
+          description: "Trang tham chiếu sắp theo createdAt DESC,id DESC; không gọi Details hàng loạt."
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Favorite'
+                $ref: '#/components/schemas/FavoritePage'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      - name: cursor
+        in: query
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        description: "Con trỏ keyset opaque có chữ ký, gắn với người dùng và hết hạn sau 24 giờ; sai hoặc dùng chéo người dùng trả 400."
+      x-policy:
+        owner: favorites
+        transaction: keyset projection
+        retry: Safe read; cursor expires24h
+        pagination: keyset
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-FAV-01
+        sideEffects: keyset projection
     post:
       tags:
       - Favorites
       operationId: addFavorite
       summary: Lưu một tham chiếu quán
-      description: Cặp provider/sourceId phải duy nhất theo user. Gọi lặp với cùng cặp trả 409; client có thể GET favorites
-        để lấy bản ghi hiện có. Only opaque (provider,providerPlaceId) ref is persisted; never persist Google displayName/rating/coordinates.
+      description: "Chỉ lưu tham chiếu, không tra nhà cung cấp. Duy nhất theo người dùng, trùng trả 409. Tối đa 1000 mỗi người dùng, vượt trả 422 FAVORITE_LIMIT_REACHED. Dữ liệu tổng hợp chỉ dùng demo. Retry sau kết quả không chắc chắn có thể trả 409; đọc danh sách để đối soát."
       security:
       - bearerAuth: []
       requestBody:
@@ -368,6 +615,22 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '409':
           $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: favorites
+        transaction: user lock/unique insert
+        retry: Duplicate409, reconcile list
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-FAV-01
+        sideEffects: user lock/unique insert
   /api/v1/favorites/{favoriteId}:
     delete:
       tags:
@@ -391,19 +654,237 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: favorites
+        transaction: user lock/owner-filtered delete
+        retry: First204, absent404
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-FAV-01
+        sideEffects: user lock/owner-filtered delete
+  /api/v1/categories:
+    get:
+      tags:
+      - Catalog
+      operationId: listCategories
+      summary: "Liệt kê taxonomy được kiểm soát và có phiên bản"
+      security:
+      - {}
+      responses:
+        '200':
+          description: "Tối đa 200 danh mục đã rà soát; không phân trang."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryList'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: catalog
+        transaction: versioned taxonomy read
+        retry: Safe read
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-DATA-01
+        sideEffects: versioned taxonomy read
+  /api/v1/import-jobs:
+    post:
+      tags:
+      - Imports
+      operationId: createImportJob
+      summary: "Tạo công việc nhập liệu bền vững từ artifact được duyệt"
+      description: "Chỉ OPERATOR, với artifact bất biến đã đăng ký của chính mình, tối đa 100 MiB/50000 dòng NDJSON; không nhận URL/upload/path. Kiểm tra quyền nguồn. Cùng Idempotency-Key và payload chuẩn hóa trả cùng job 202 trong 30 ngày; payload khác trả 409. Mỗi dataset tối đa một job đang hoạt động và hàng đợi tối đa 100 job. Giao dịch commit job/phiên bản staging trước khi trả 202."
+      security:
+      - bearerAuth: []
+      x-required-role: OPERATOR
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportRequest'
+      responses:
+        '202':
+          description: "Trạng thái job bền vững; 202 không có nghĩa nhập liệu đã thành công."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+          headers:
+            Location:
+              schema:
+                type: string
+              description: /api/v1/import-jobs/{id}
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 2
+                maximum: 2
+              description: "Không thăm dò thường xuyên hơn mỗi 2 giây."
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: ingestion
+        transaction: job+staging version transaction
+        retry: Idempotency-Key30d
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-JOB-01
+        sideEffects: job+staging version transaction
+  /api/v1/import-jobs/{jobId}:
+    get:
+      tags:
+      - Imports
+      operationId: getImportJob
+      summary: "Xem trạng thái nhập liệu của chính mình"
+      description: "Chỉ OPERATOR tạo job được xem; job của operator khác trả 404. Không trả bản ghi bị từ chối thô hay đường dẫn lưu trữ. Thăm dò cách nhau ít nhất 2 giây."
+      security:
+      - bearerAuth: []
+      x-required-role: OPERATOR
+      parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: "Thành công."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: ingestion
+        transaction: creator-scoped projection
+        retry: Safe read, poll2s
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-JOB-01
+        sideEffects: creator-scoped projection
+  /api/v1/import-jobs/{jobId}/retry:
+    post:
+      tags:
+      - Imports
+      operationId: retryImportJob
+      summary: "Thử lại job lỗi có thể retry của chính mình"
+      description: "Chỉ OPERATOR tạo job. FAILED có thể retry, artifact/nguồn/phiên bản nền bất biến hợp lệ sẽ chuyển sang RETRYING, đặt lại số lần thử tự động, tăng retryRequests thủ công tối đa 3. Gửi trùng khi đang chờ/đang retry/đang chạy trả 202 và không đặt lại. COMPLETED, lỗi không thể retry, phiên bản cũ hoặc vượt số lần thử thủ công trả 409. Không tạo phiên bản dataset hay import mới."
+      security:
+      - bearerAuth: []
+      x-required-role: OPERATOR
+      parameters:
+      - name: jobId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '202':
+          description: "Trạng thái job bền vững; 202 không có nghĩa nhập liệu đã thành công."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+          headers:
+            Location:
+              schema:
+                type: string
+              description: /api/v1/import-jobs/{id}
+            Retry-After:
+              schema:
+                type: integer
+                minimum: 2
+                maximum: 2
+              description: "Không thăm dò thường xuyên hơn mỗi 2 giây."
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-policy:
+        owner: ingestion
+        transaction: job lock/state transition
+        retry: Repeated active transition202 without reset
+        pagination: none
+        rateLimit: docs/lld/13-redis-design.md
+        testCase: T-JOB-04
+        sideEffects: job lock/state transition
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: Đề xuất; cơ chế cấp token cụ thể sẽ được chốt cùng module identity.
+      description: "Xác minh issuer/audience/thời gian của JWT RS256, đồng thời kiểm tra người dùng, session family và vai trò đang hoạt động có thẩm quyền trong PostgreSQL cho request đã xác thực."
     refreshCookie:
       type: apiKey
       in: cookie
       name: fr_refresh
-      description: Opaque rotating refresh token in Secure HttpOnly SameSite cookie; accompanying X-CSRF-Token header mandatory
-        and Origin checked.
+      description: "Cookie refresh opaque với Secure HttpOnly SameSite=Strict Path=/api/v1/auth; bắt buộc Origin và CSRF có chữ ký gắn với family."
   parameters:
     Provider:
       name: provider
@@ -425,11 +906,10 @@ components:
       enum:
       - GOOGLE_PLACES
       - FOODRADAR_OWNED
+      - SYNTHETIC
     PlaceReference:
       type: object
-      required:
-      - provider
-      - providerPlaceId
+      additionalProperties: false
       properties:
         provider:
           $ref: '#/components/schemas/Provider'
@@ -437,206 +917,75 @@ components:
           type: string
           minLength: 1
           maxLength: 255
-          description: Opaque ID from provider. Google Place IDs may rotate; do not derive details from ID.
+      required:
+      - provider
+      - providerPlaceId
     SearchRequest:
+      oneOf:
+      - $ref: '#/components/schemas/GoogleSearchRequest'
+      - $ref: '#/components/schemas/OwnedSearchRequest'
+      discriminator:
+        propertyName: sourceMode
+        mapping:
+          GOOGLE_DISCOVERY: '#/components/schemas/GoogleSearchRequest'
+          OWNED_DATA: '#/components/schemas/OwnedSearchRequest'
+          SYNTHETIC: '#/components/schemas/OwnedSearchRequest'
+    SearchResponse:
+      oneOf:
+      - $ref: '#/components/schemas/GoogleSearchResponse'
+      - $ref: '#/components/schemas/OwnedSearchResponse'
+    Location:
       type: object
       additionalProperties: false
-      required:
-      - latitude
-      - longitude
-      - radiusMeters
-      description: 'Cross-field validation: GOOGLE_DISCOVERY supports only PROVIDER_ORDER; query+placeType and strict open/rating/review
-        filters return 422. OWNED_DATA supports local strict filters and own ranking.'
       properties:
         latitude:
           type: number
-          format: double
           minimum: -90
           maximum: 90
         longitude:
           type: number
-          format: double
           minimum: -180
           maximum: 180
-        radiusMeters:
-          type: integer
-          minimum: 100
-          maximum: 10000
-        sourceMode:
-          type: string
-          enum:
-          - GOOGLE_DISCOVERY
-          - OWNED_DATA
-          default: GOOGLE_DISCOVERY
-        query:
-          type: string
-          maxLength: 120
-          description: Trim; absent/blank => Nearby for Google; otherwise Text Search. Google query+placeType returns 422.
-            For Google Text, radius is a bias only and explicit locations in query may override it.
-        placeType:
-          type: string
-          enum:
-          - restaurant
-          - cafe
-          - bakery
-          description: Optional; for Google Nearby absent => restaurant; Google Text with query+placeType returns 422. Verify
-            Google type mapping in live PoC.
-        rankingMode:
-          type: string
-          enum:
-          - PROVIDER_ORDER
-          - RELEVANCE
-          - DISTANCE
-          - RATING
-          description: GOOGLE_DISCOVERY accepts PROVIDER_ORDER only; OWNED_DATA accepts RELEVANCE/DISTANCE/RATING. Defaults
-            per source.
-        openNow:
-          type: boolean
-          description: true only allowed for OWNED_DATA in MVP; Google true => 422.
-        minRating:
-          type: number
-          format: double
-          minimum: 1
-          maximum: 5
-          description: OWNED_DATA only; Google => 422, no minRating rounding/push-down.
-        minUserRatingCount:
-          type: integer
-          minimum: 0
-          description: OWNED_DATA only; Google => 422.
-    SearchResponse:
-      type: object
-      required:
-      - requestId
-      - sourceMode
-      - retrievalMode
-      - rankingMode
-      - radiusPolicy
-      - isRadiusStrict
-      - isExhaustive
-      - candidateCount
-      - coverageNotice
-      - results
-      properties:
-        requestId:
-          type: string
-          format: uuid
-        sourceMode:
-          type: string
-          enum:
-          - GOOGLE_DISCOVERY
-          - OWNED_DATA
-        retrievalMode:
-          type: string
-          enum:
-          - GOOGLE_NEARBY
-          - GOOGLE_TEXT
-          - OWNED_POSTGIS
-        rankingMode:
-          type: string
-          enum:
-          - PROVIDER_ORDER
-          - RELEVANCE
-          - DISTANCE
-          - RATING
-        scoreVersion:
-          type: string
-          nullable: true
-          description: Null/omitted for GOOGLE_DISCOVERY, versioned for OWNED_DATA strategies.
-        radiusPolicy:
-          type: string
-          enum:
-          - PROVIDER_CIRCLE_RESTRICTION
-          - PROVIDER_BIAS_ONLY
-          - FOODRADAR_ENFORCED
-        isRadiusStrict:
-          type: boolean
-          description: False for Google Text with locationBias; true for Google Nearby by provider circle restriction,
-            not by FoodRadar distance verification; true for Owned over indexed places.
-        isExhaustive:
-          type: boolean
-          description: Always false for Google. For owned, scope only owned dataset; public city-wide completeness is never
-            implied.
-        candidateCount:
-          type: integer
-          minimum: 0
-          description: Retrieved candidates, not number of all real businesses in region.
-        coverageNotice:
-          type: string
-        providerAttribution:
-          $ref: '#/components/schemas/ProviderAttribution'
-        results:
-          type: array
-          items:
-            $ref: '#/components/schemas/PlaceSearchResult'
-    Location:
-      type: object
       required:
       - latitude
       - longitude
-      properties:
-        latitude:
-          type: number
-          format: double
-        longitude:
-          type: number
-          format: double
     Attribution:
       type: object
-      required:
-      - displayName
+      additionalProperties: false
       properties:
         displayName:
           type: string
+          minLength: 1
         uri:
           type: string
           format: uri
+      required:
+      - displayName
     PlaceDetails:
-      allOf:
-      - $ref: '#/components/schemas/PlaceReference'
-      - type: object
-        required:
-        - displayName
-        - attributions
-        properties:
-          displayName:
-            type: string
-          formattedAddress:
-            type: string
-            nullable: true
-          location:
-            $ref: '#/components/schemas/Location'
-          googleRating:
-            type: number
-            format: double
-            nullable: true
-          userRatingCount:
-            type: integer
-            nullable: true
-          openNow:
-            type: boolean
-            nullable: true
-          googleMapsUri:
-            type: string
-            format: uri
-            nullable: true
-          attributions:
-            type: array
-            items:
-              $ref: '#/components/schemas/Attribution'
+      oneOf:
+      - $ref: '#/components/schemas/GooglePlaceDetails'
+      - $ref: '#/components/schemas/OwnedPlaceDetails'
     Favorite:
-      allOf:
-      - $ref: '#/components/schemas/PlaceReference'
-      - type: object
-        required:
-        - id
-        - createdAt
-        properties:
-          id:
-            type: string
-            format: uuid
-          createdAt:
-            type: string
-            format: date-time
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          $ref: '#/components/schemas/Provider'
+        providerPlaceId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+      required:
+      - provider
+      - providerPlaceId
+      - id
+      - createdAt
     Error:
       type: object
       required:
@@ -646,7 +995,7 @@ components:
       properties:
         code:
           type: string
-          example: INVALID_RADIUS
+          example: INVALID_SEARCH_REQUEST
         message:
           type: string
         requestId:
@@ -664,83 +1013,34 @@ components:
                 type: string
               message:
                 type: string
+        retryAfterSeconds:
+          type: integer
+          minimum: 1
+      additionalProperties: false
     ProviderAttribution:
       type: object
+      additionalProperties: false
       properties:
         googleLogoRequired:
           type: boolean
+          enum:
+          - true
         googleMapRequiredIfMapped:
           type: boolean
+          enum:
+          - true
         thirdPartyAttributionsRequired:
           type: boolean
-    PlaceSearchResult:
-      allOf:
-      - $ref: '#/components/schemas/PlaceReference'
-      - type: object
-        required:
-        - displayName
-        - attributions
-        properties:
-          displayName:
-            type: string
-          location:
-            $ref: '#/components/schemas/Location'
-          distanceMeters:
-            type: integer
-            minimum: 0
-            nullable: true
-            description: Only OWNED_DATA, not computed from Google Places coordinates in MVP.
-          googleRating:
-            type: number
-            minimum: 1
-            maximum: 5
-            nullable: true
-            description: Provider data for display only, if approved FieldMask/SKU.
-          userRatingCount:
-            type: integer
-            minimum: 0
-            nullable: true
-          ownedRating:
-            type: number
-            minimum: 0
-            maximum: 5
-            nullable: true
-          foodRadarScore:
-            type: number
-            minimum: 0
-            maximum: 1
-            nullable: true
-            description: Only OWNED_DATA RELEVANCE.
-          confidence:
-            type: string
-            enum:
-            - LOW
-            - MEDIUM
-            - HIGH
-            nullable: true
-            description: Only OWNED_DATA, feature completeness.
-          unknownFields:
-            type: array
-            items:
-              type: string
-            description: OWNED_DATA only; optional.
-          reasons:
-            type: array
-            items:
-              type: string
-            description: OWNED_DATA only; never infer Google derived facts.
-          googleMapsUri:
-            type: string
-            format: uri
-            nullable: true
-          attributions:
-            type: array
-            items:
-              $ref: '#/components/schemas/Attribution'
+          enum:
+          - true
+      required:
+      - googleLogoRequired
+      - googleMapRequiredIfMapped
+      - thirdPartyAttributionsRequired
     RegisterRequest:
       type: object
       additionalProperties: false
-      description: Password must contain 15–128 characters. No character-class composition rules; common, expected, or compromised passwords are rejected by the server. Password managers, autofill, and paste are supported.
+      description: "Mật khẩu dài 15–128 ký tự. Không bắt buộc tổ hợp nhóm ký tự; server từ chối mật khẩu phổ biến, dễ đoán hoặc đã lộ. Hỗ trợ trình quản lý mật khẩu, tự điền và dán."
       required:
       - email
       - password
@@ -755,7 +1055,7 @@ components:
           maxLength: 128
           format: password
           writeOnly: true
-          description: At least 15 characters; no required uppercase, lowercase, digit, or symbol classes. Common, expected, or compromised values are rejected by the server.
+          description: "Ít nhất 15 ký tự; không bắt buộc chữ hoa, chữ thường, số hay ký hiệu. Server từ chối giá trị phổ biến, dễ đoán hoặc đã lộ."
     LoginRequest:
       type: object
       additionalProperties: false
@@ -766,8 +1066,13 @@ components:
         email:
           type: string
           format: email
+          maxLength: 254
         password:
           type: string
+          minLength: 1
+          maxLength: 128
+          format: password
+          writeOnly: true
     AccessTokenResponse:
       type: object
       required:
@@ -786,8 +1091,7 @@ components:
           minimum: 1
         user:
           $ref: '#/components/schemas/UserProfile'
-      description: Login/refresh also sets fr_refresh HttpOnly Secure cookie and readable fr_csrf cookie; JS copies fr_csrf
-        into X-CSRF-Token for refresh/logout; enforce Origin check.
+      description: "Chỉ access token nằm trong JSON. Login/refresh đặt cookie refresh luân chuyển và CSRF có chữ ký. Không lưu access token trong localStorage; response riêng tư dùng no-store."
     UserProfile:
       type: object
       required:
@@ -810,22 +1114,34 @@ components:
       properties:
         favoriteCuisines:
           type: array
-          uniqueItems: true
-          maxItems: 20
           items:
             type: string
+            minLength: 1
             maxLength: 40
+          maxItems: 20
+          uniqueItems: true
         dietaryPreferences:
           type: array
-          uniqueItems: true
-          maxItems: 20
           items:
             type: string
+            minLength: 1
             maxLength: 40
+          maxItems: 20
+          uniqueItems: true
         maxBudgetVnd:
           type: integer
           minimum: 0
           maximum: 10000000
+          nullable: true
+        version:
+          type: integer
+          minimum: 0
+      required:
+      - favoriteCuisines
+      - dietaryPreferences
+      - maxBudgetVnd
+      - version
+      description: "ID taxonomy; phiên bản 0 khi chưa có bản ghi. PUT thay thế mặc định mảng bỏ qua thành [] và ngân sách thành null. Dietary tag là sở thích mềm, không bảo đảm an toàn dị ứng."
     DeleteAccountRequest:
       type: object
       required:
@@ -836,6 +1152,679 @@ components:
           type: string
           enum:
           - DELETE_MY_ACCOUNT
+    GoogleSearchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        radiusMeters:
+          type: integer
+          minimum: 100
+          maximum: 10000
+        query:
+          type: string
+          maxLength: 120
+        placeType:
+          type: string
+          enum:
+          - restaurant
+          - cafe
+          - bakery
+        sourceMode:
+          type: string
+          enum:
+          - GOOGLE_DISCOVERY
+        rankingMode:
+          type: string
+          enum:
+          - PROVIDER_ORDER
+        openNow:
+          type: boolean
+          enum:
+          - false
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 20
+      required:
+      - sourceMode
+      - latitude
+      - longitude
+      - radiusMeters
+      description: "Chỉ PROVIDER_ORDER. Query trống dùng Nearby, mặc định restaurant; query có nội dung dùng Text với thiên hướng bán kính. query cùng placeType tường minh trả 422. Trường chỉ dành cho nguồn sở hữu đã biết trả 422; trường sai dạng/không biết trả 400. Không nhận null. Tối đa 120 code point trước khi trim."
+    OwnedSearchRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        radiusMeters:
+          type: integer
+          minimum: 100
+          maximum: 10000
+        query:
+          type: string
+          maxLength: 120
+        placeType:
+          type: string
+          enum:
+          - restaurant
+          - cafe
+          - bakery
+        sourceMode:
+          type: string
+          enum:
+          - OWNED_DATA
+          - SYNTHETIC
+        datasetId:
+          type: string
+          format: uuid
+        rankingMode:
+          type: string
+          enum:
+          - DISTANCE
+          - RATING
+          - RELEVANCE
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+        personalize:
+          type: boolean
+          default: false
+        categoryId:
+          type: string
+          minLength: 1
+          maxLength: 40
+        openNow:
+          type: boolean
+          default: false
+        minRating:
+          type: number
+          minimum: 1
+          maximum: 5
+        minUserRatingCount:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        maxBudgetVnd:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+        atTime:
+          type: string
+          format: date-time
+      required:
+      - sourceMode
+      - datasetId
+      - latitude
+      - longitude
+      - radiusMeters
+      description: "OWNED_DATA cần nguồn dữ liệu thật được duyệt; SYNTHETIC chỉ dùng demo. Mặc định RELEVANCE. personalize=true cần bearer và RELEVANCE, nếu không trả 401/422. atTime trong khoảng hiện tại ±7 ngày và lịch phải hợp lệ; mọi bộ lọc cứng chạy trước giới hạn. Query đã chuẩn hóa, không trống, cần ít nhất 2 ký tự. Không tự nới lỏng điều kiện."
+    GooglePlaceResult:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+          - GOOGLE_PLACES
+        providerPlaceId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        displayName:
+          type: string
+          minLength: 1
+        googleMapsUri:
+          type: string
+          format: uri
+        googleRating:
+          type: number
+          minimum: 1
+          maximum: 5
+        userRatingCount:
+          type: integer
+          minimum: 0
+        attributions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attribution'
+      required:
+      - provider
+      - providerPlaceId
+      - displayName
+      - attributions
+    FeatureCompleteness:
+      type: object
+      additionalProperties: false
+      properties:
+        knownFeatureCount:
+          type: integer
+          minimum: 0
+          maximum: 6
+        eligibleFeatureCount:
+          type: integer
+          minimum: 1
+          maximum: 6
+        missingFeatures:
+          type: array
+          items:
+            type: string
+            enum:
+            - RATING
+            - TEXT
+            - PREFERENCES
+            - BUDGET
+            - OPEN
+          maxItems: 6
+      required:
+      - knownFeatureCount
+      - eligibleFeatureCount
+      - missingFeatures
+      description: "Các số đếm thể hiện mức đầy đủ bằng chứng, không phải xác suất. known<=eligible; số thiếu = eligible-known. Không có mức tin cậy HIGH/MEDIUM/LOW."
+    OwnedPlaceResult:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+          - FOODRADAR_OWNED
+          - SYNTHETIC
+        providerPlaceId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+        location:
+          $ref: '#/components/schemas/Location'
+        distanceMeters:
+          type: integer
+          minimum: 0
+        ownedRating:
+          type: number
+          minimum: 0
+          maximum: 5
+        userRatingCount:
+          type: integer
+          minimum: 0
+        priceMinVnd:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+        priceMaxVnd:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+        openNow:
+          type: boolean
+        foodRadarScore:
+          type: number
+          minimum: 0
+          maximum: 1
+        completeness:
+          $ref: '#/components/schemas/FeatureCompleteness'
+        unknownFields:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+        reasons:
+          type: array
+          items:
+            type: string
+            maxLength: 240
+          maxItems: 3
+        attributions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attribution'
+      required:
+      - provider
+      - providerPlaceId
+      - displayName
+      - location
+      - distanceMeters
+      - completeness
+      - unknownFields
+      - reasons
+      - attributions
+      description: "Chỉ hiển thị dữ kiện đã xác minh và có sẵn; bỏ qua trường chưa biết, liệt kê unknownFields. foodRadarScore chỉ có ở RELEVANCE, bỏ qua ở DISTANCE/RATING. Provider tổng hợp phải khớp sourceMode. Lý do phải dựa trên dữ kiện."
+    GoogleSearchResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        sourceMode:
+          type: string
+          enum:
+          - GOOGLE_DISCOVERY
+        retrievalMode:
+          type: string
+          enum:
+          - GOOGLE_NEARBY
+          - GOOGLE_TEXT
+        rankingMode:
+          type: string
+          enum:
+          - PROVIDER_ORDER
+        radiusPolicy:
+          type: string
+          enum:
+          - PROVIDER_CIRCLE_RESTRICTION
+          - PROVIDER_BIAS_ONLY
+        isRadiusStrict:
+          type: boolean
+        isExhaustive:
+          type: boolean
+          enum:
+          - false
+        candidateCount:
+          type: integer
+          minimum: 0
+          maximum: 20
+        coverageNotice:
+          type: string
+          minLength: 1
+        providerAttribution:
+          $ref: '#/components/schemas/ProviderAttribution'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/GooglePlaceResult'
+          maxItems: 20
+      required:
+      - requestId
+      - sourceMode
+      - retrievalMode
+      - rankingMode
+      - radiusPolicy
+      - isRadiusStrict
+      - isExhaustive
+      - candidateCount
+      - coverageNotice
+      - providerAttribution
+      - results
+    OwnedSearchResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        sourceMode:
+          type: string
+          enum:
+          - OWNED_DATA
+          - SYNTHETIC
+        retrievalMode:
+          type: string
+          enum:
+          - OWNED_POSTGIS
+        rankingMode:
+          type: string
+          enum:
+          - DISTANCE
+          - RATING
+          - RELEVANCE
+        radiusPolicy:
+          type: string
+          enum:
+          - FOODRADAR_ENFORCED
+        isRadiusStrict:
+          type: boolean
+          enum:
+          - true
+        isExhaustive:
+          type: boolean
+          enum:
+          - false
+        candidatePoolComplete:
+          type: boolean
+          enum:
+          - true
+        candidateCount:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        coverageNotice:
+          type: string
+          minLength: 1
+        datasetId:
+          type: string
+          format: uuid
+        datasetVersion:
+          type: string
+          format: uuid
+        scoreVersion:
+          type: string
+        configurationVersion:
+          type: string
+        normalizationVersion:
+          type: string
+        evaluatedAt:
+          type: string
+          format: date-time
+        personalizationApplied:
+          type: boolean
+        preferenceVersion:
+          type: integer
+          minimum: 0
+        synthetic:
+          type: boolean
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/OwnedPlaceResult'
+          maxItems: 50
+      required:
+      - requestId
+      - sourceMode
+      - retrievalMode
+      - rankingMode
+      - radiusPolicy
+      - isRadiusStrict
+      - isExhaustive
+      - candidatePoolComplete
+      - candidateCount
+      - coverageNotice
+      - datasetId
+      - datasetVersion
+      - scoreVersion
+      - configurationVersion
+      - normalizationVersion
+      - evaluatedAt
+      - personalizationApplied
+      - synthetic
+      - results
+    OwnedPlaceDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+          - FOODRADAR_OWNED
+          - SYNTHETIC
+        providerPlaceId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+        location:
+          $ref: '#/components/schemas/Location'
+        ownedRating:
+          type: number
+          minimum: 0
+          maximum: 5
+        userRatingCount:
+          type: integer
+          minimum: 0
+        priceMinVnd:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+        priceMaxVnd:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+        openNow:
+          type: boolean
+        unknownFields:
+          type: array
+          items:
+            type: string
+          maxItems: 10
+        attributions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attribution'
+        datasetId:
+          type: string
+          format: uuid
+        datasetVersion:
+          type: string
+          format: uuid
+        synthetic:
+          type: boolean
+      required:
+      - provider
+      - providerPlaceId
+      - displayName
+      - location
+      - attributions
+      - unknownFields
+      - datasetId
+      - datasetVersion
+      - synthetic
+    GooglePlaceDetails:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          enum:
+          - GOOGLE_PLACES
+        providerPlaceId:
+          type: string
+          minLength: 1
+          maxLength: 255
+        displayName:
+          type: string
+          minLength: 1
+        googleMapsUri:
+          type: string
+          format: uri
+        googleRating:
+          type: number
+          minimum: 1
+          maximum: 5
+        userRatingCount:
+          type: integer
+          minimum: 0
+        attributions:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attribution'
+        providerAttribution:
+          $ref: '#/components/schemas/ProviderAttribution'
+      required:
+      - provider
+      - providerPlaceId
+      - displayName
+      - attributions
+      - providerAttribution
+    FavoritePage:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Favorite'
+          maxItems: 100
+        nextCursor:
+          type: string
+          nullable: true
+          maxLength: 1024
+      required:
+      - items
+      - nextCursor
+    PreferencesWrite:
+      type: object
+      additionalProperties: false
+      properties:
+        favoriteCuisines:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+          maxItems: 20
+          uniqueItems: true
+        dietaryPreferences:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 40
+          maxItems: 20
+          uniqueItems: true
+        maxBudgetVnd:
+          type: integer
+          minimum: 0
+          maximum: 10000000
+          nullable: true
+    Category:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 40
+        kind:
+          type: string
+          enum:
+          - CUISINE
+          - DIETARY
+          - CATEGORY
+        displayName:
+          type: string
+        aliases:
+          type: array
+          items:
+            type: string
+          maxItems: 20
+      required:
+      - id
+      - kind
+      - displayName
+      - aliases
+    CategoryList:
+      type: object
+      additionalProperties: false
+      properties:
+        taxonomyVersion:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+          maxItems: 200
+      required:
+      - taxonomyVersion
+      - items
+    ImportRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        datasetId:
+          type: string
+          format: uuid
+        artifactId:
+          type: string
+          format: uuid
+        expectedSha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+      required:
+      - datasetId
+      - artifactId
+      - expectedSha256
+    ImportJob:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        datasetId:
+          type: string
+          format: uuid
+        datasetVersion:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - PENDING
+          - RUNNING
+          - RETRYING
+          - COMPLETED
+          - FAILED
+        processed:
+          type: integer
+          minimum: 0
+        accepted:
+          type: integer
+          minimum: 0
+        rejected:
+          type: integer
+          minimum: 0
+        duplicates:
+          type: integer
+          minimum: 0
+        attempt:
+          type: integer
+          minimum: 0
+          maximum: 5
+        maxAttempts:
+          type: integer
+          minimum: 5
+          maximum: 5
+        retryRequests:
+          type: integer
+          minimum: 0
+          maximum: 3
+        retryable:
+          type: boolean
+        failureCode:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - datasetId
+      - datasetVersion
+      - state
+      - processed
+      - accepted
+      - rejected
+      - duplicates
+      - attempt
+      - maxAttempts
+      - retryRequests
+      - retryable
+      - failureCode
+      - createdAt
+      - updatedAt
+      description: "Các số đếm: processed=accepted+rejected+duplicates. COMPLETED chỉ sau khi công bố nguyên tử. FAILED có mã an toàn, không trả bản ghi thô. Dòng staging không thể tìm kiếm."
   responses:
     BadRequest:
       description: Request hoặc tham số không hợp lệ.
@@ -863,18 +1852,19 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Conflict:
-      description: Tài nguyên đã tồn tại hoặc Idempotency-Key dùng lại với nội dung khác.
+      description: "409 khi trùng email/yêu thích, payload idempotency không khớp, có import dataset đang hoạt động hoặc chuyển trạng thái retry job không hợp lệ."
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
     RateLimited:
-      description: 429 is reserved for FoodRadar caller rate limit; upstream Google quota maps to 503 PROVIDER_QUOTA_EXHAUSTED.
+      description: "429 dành cho giới hạn tốc độ caller của FoodRadar; quota Google phía trên ánh xạ thành 503 PROVIDER_QUOTA_EXHAUSTED."
       headers:
         Retry-After:
-          description: Số giây nên đợi nếu có thể thử lại.
           schema:
             type: integer
+            minimum: 1
+          description: "Triển khai bắt buộc trả trường này với 429; số giây làm tròn lên đến khi token khả dụng, tối thiểu 1."
       content:
         application/json:
           schema:
@@ -886,12 +1876,17 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unavailable:
-      description: 503 provider disabled/quota/config or source unavailable. Code distinguishes PROVIDER_QUOTA_EXHAUSTED,
-        PROVIDER_CONFIGURATION_ERROR, PROVIDER_DISABLED, OWNED_SOURCE_UNAVAILABLE (owned source not enabled or no lawful dataset).
+      description: "503 khi nguồn/DB/limiter/năng lực/nhà cung cấp không sẵn sàng. Mã gồm OWNED_SOURCE_UNAVAILABLE, PROVIDER_DISABLED, PROVIDER_QUOTA_EXHAUSTED, PROVIDER_CONFIGURATION_ERROR, PROVIDER_BUSY, LIMITER_UNAVAILABLE, SEARCH_CAPACITY_EXCEEDED, IMPORT_QUEUE_FULL. Không fallback giả. Chỉ trả Retry-After khi biết thời gian retry có giới hạn."
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            minimum: 1
+          description: "Độ trễ tùy chọn tính bằng giây; không bảo đảm lần thử sau sẽ thành công."
     ProviderTimeout:
       description: Provider vượt request deadline.
       content:
@@ -899,15 +1894,40 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unprocessable:
-      description: Field combination or feature unsupported for source, before any external provider call.
+      description: "422 khi trường đã nhận diện nhưng không tương thích nguồn, cá nhân hóa không hỗ trợ, SEARCH_TOO_BROAD (>5000 ứng viên đủ điều kiện) hoặc FAVORITE_LIMIT_REACHED. Không gọi dịch vụ có phí ra ngoài."
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
           example:
             code: UNSUPPORTED_FILTER_FOR_SOURCE
-            message: Google Discovery does not support minRating in MVP.
+            message: This filter is unsupported by GOOGLE_DISCOVERY.
             requestId: 2c17262d-2e59-438a-9435-781c2e70e019
             fieldErrors:
             - field: minRating
               message: Available only for OWNED_DATA
+    Forbidden:
+      description: "403 khi định danh hợp lệ nhưng thiếu vai trò operator hoặc kiểm tra CSRF/Origin không đạt."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PreconditionFailed:
+      description: "412 khi phiên bản tùy chọn khác If-Match; đọc lại trước khi thử lại."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PreconditionRequired:
+      description: "428 khi thiếu If-Match bắt buộc để thay thế tùy chọn."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: "Lỗi nội bộ không mong đợi. Không trả stack trace hay SQL. Dùng requestId để điều tra."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+x-design-status: Accepted

@@ -1,135 +1,96 @@
-"""Static OpenAPI + synthetic policy checks. NOT a live Google or load test."""
-from pathlib import Path
-import math
+"""Static accepted-design checks. These never assert a running application."""
 import json
+import re
 import unittest
+from pathlib import Path
+
 import yaml
+from openapi_spec_validator import validate_spec
 
-ROOT=Path(__file__).resolve().parents[1]
-SPEC=ROOT/'docs/openapi.yaml'
-SRS=ROOT/'docs/product-requirements.md'
-ADR4=ROOT/'docs/adr/0004-google-places-provider.md'
-ADR5=ROOT/'docs/adr/0005-recommendation-strategy.md'
-ADR9=ROOT/'docs/adr/0009-candidate-retrieval.md'
-doc=yaml.safe_load(SPEC.read_text(encoding='utf-8'))
-
-
-def resolve_local(ref):
-    assert ref.startswith('#/'),ref
-    v=doc
-    for token in ref[2:].split('/'):
-        v=v[token.replace('~1','/').replace('~0','~')]
-    return v
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text(encoding="utf-8"))
+TRACE = json.loads((ROOT / "docs/requirements-traceability.json").read_text(encoding="utf-8"))
+SCHEMA = (ROOT / "docs/design/schema.sql").read_text(encoding="utf-8")
+TESTS = (ROOT / "docs/lld/11-testing-strategy.md").read_text(encoding="utf-8")
+ROADMAP = (ROOT / "docs/implementation-roadmap.md").read_text(encoding="utf-8")
+SRS = (ROOT / "docs/product-requirements.md").read_text(encoding="utf-8")
 
 
-def walk(x):
-    if isinstance(x,dict):
-        yield x
-        for v in x.values(): yield from walk(v)
-    elif isinstance(x,list):
-        for v in x: yield from walk(v)
+class AcceptedDesignChecks(unittest.TestCase):
+    def test_openapi_spec_is_valid(self):
+        validate_spec(SPEC)
+
+    def test_operation_registry_and_contract_notes(self):
+        operations = {
+            op["operationId"]: op
+            for path, item in SPEC["paths"].items()
+            for method, op in item.items()
+            if method.lower() in {"get", "post", "put", "patch", "delete"}
+        }
+        self.assertEqual(len(operations), 17)
+        self.assertTrue(all(path.startswith("/api/v1/") for path in SPEC["paths"]))
+        self.assertTrue(all("x-policy" in op for op in operations.values()))
+        self.assertEqual(SPEC["info"]["version"], "1.0.0")
+        self.assertEqual(SPEC["x-design-status"], "Accepted")
+        self.assertTrue((ROOT / "docs/history/openapi-v1.yaml").is_file())
+
+    def test_source_separation(self):
+        schemas = SPEC["components"]["schemas"]
+        request = schemas["SearchRequest"]
+        self.assertEqual(len(request["oneOf"]), 2)
+        self.assertEqual(set(request["discriminator"]["mapping"]),
+                         {"GOOGLE_DISCOVERY", "OWNED_DATA", "SYNTHETIC"})
+        google = schemas["GoogleSearchRequest"]
+        owned = schemas["OwnedSearchRequest"]
+        self.assertFalse(google["additionalProperties"])
+        self.assertFalse(owned["additionalProperties"])
+        self.assertNotIn("datasetId", google["properties"])
+        self.assertIn("datasetId", owned["required"])
+        self.assertNotIn("foodRadarScore", schemas["GooglePlaceResult"]["properties"])
+        self.assertNotIn("distanceMeters", schemas["GooglePlaceResult"]["properties"])
+
+    def test_traceability_refs_and_catalogue(self):
+        operations = {op["operationId"] for item in SPEC["paths"].values()
+                      for method, op in item.items()
+                      if method.lower() in {"get", "post", "put", "patch", "delete"}}
+        tables = set(re.findall(r"CREATE TABLE\s+(\w+)", SCHEMA))
+        requirements = [row["requirement"] for row in TRACE]
+        self.assertEqual(len(requirements), len(set(requirements)))
+        self.assertEqual(len(requirements), 24)
+        for row in TRACE:
+            with self.subTest(requirement=row["requirement"]):
+                self.assertIn(row["requirement"], SRS)
+                for field in ("adr", "hld", "lld", "evidenceDocument"):
+                    self.assertTrue((ROOT / row[field]).is_file(), (field, row[field]))
+                self.assertTrue(set(row["operations"]) <= (operations | {"all"}))
+                self.assertTrue(set(row["tables"]) <= (tables | {"all"}))
+                self.assertIn(row["task"], ROADMAP)
+                self.assertIn(row["test"], TESTS)
+                self.assertEqual(row["evidence"], "NOT_RUN")
+
+    def test_decision_status_and_schema_invariants(self):
+        for number in range(10, 16):
+            path = next((ROOT / "docs/adr").glob(f"{number:04d}-*.md"))
+            self.assertIn("Trạng thái: **Accepted**", path.read_text(encoding="utf-8"))
+        for table in ("deletion_receipts", "provider_budgets", "import_jobs",
+                      "dataset_versions", "owned_places"):
+            self.assertIn(f"CREATE TABLE {table}", SCHEMA)
+        self.assertIn("SKIP LOCKED", (ROOT / "docs/lld/14-ingestion-jobs.md").read_text(encoding="utf-8"))
+
+    def test_local_links_and_roadmap_counts(self):
+        broken = []
+        for source in [ROOT / "README.md", *(ROOT / "docs").rglob("*.md")]:
+            body = source.read_text(encoding="utf-8")
+            for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", body):
+                if target.startswith(("https://", "http://", "mailto:", "#")):
+                    continue
+                path = target.split("#", 1)[0]
+                if not (source.parent / path).exists():
+                    broken.append((source.relative_to(ROOT).as_posix(), target))
+        self.assertEqual(broken, [])
+        tasks = re.findall(r"^\| P\d+\.\d+ \|", ROADMAP, flags=re.M)
+        self.assertEqual(len(tasks), 90)
 
 
-class FakeProvider:
-    def __init__(self): self.calls=0
-    def nearby(self,request):
-        self.calls+=1
-        return [{'id':'synthetic-A','name':'Synthetic A'},{'id':'synthetic-B','name':'Synthetic B'}]
-    def text(self,request):
-        self.calls+=1
-        return [{'id':'synthetic-T','name':'Synthetic T'}]
-
-
-def route_google(req,provider):
-    """Pure synthetic *policy* stub, not a licensed production adapter."""
-    assert req.get('sourceMode','GOOGLE_DISCOVERY')=='GOOGLE_DISCOVERY'
-    r=req.get('radiusMeters',0); lat=req.get('latitude',999); lon=req.get('longitude',999)
-    if not (100<=r<=10000 and -90<=lat<=90 and -180<=lon<=180):
-        return 400, {'code':'INVALID_SEARCH_REQUEST'}
-    query=(req.get('query') or '').strip()
-    if len(query)>120:return 400,{'code':'INVALID_SEARCH_REQUEST'}
-    if (query and 'placeType' in req) or req.get('openNow') is True or req.get('minRating') is not None or req.get('minUserRatingCount') is not None or req.get('rankingMode','PROVIDER_ORDER')!='PROVIDER_ORDER':
-        return 422,{'code':'UNSUPPORTED_FILTER_FOR_SOURCE'}
-    if query:
-        candidates=provider.text(req)
-        return 200,{'sourceMode':'GOOGLE_DISCOVERY','retrievalMode':'GOOGLE_TEXT','rankingMode':'PROVIDER_ORDER','radiusPolicy':'PROVIDER_BIAS_ONLY','isRadiusStrict':False,'isExhaustive':False,'candidateCount':len(candidates),'results':candidates,'foodRadarScore':None,'scoreVersion':None}
-    candidates=provider.nearby(req)
-    return 200,{'sourceMode':'GOOGLE_DISCOVERY','retrievalMode':'GOOGLE_NEARBY','rankingMode':'PROVIDER_ORDER','radiusPolicy':'PROVIDER_CIRCLE_RESTRICTION','isRadiusStrict':True,'isExhaustive':False,'candidateCount':len(candidates),'results':candidates,'foodRadarScore':None,'scoreVersion':None}
-
-
-def bayesian(r,v,m=20,c=4.0):return v/(v+m)*r + m/(v+m)*c
-
-def owned_score(rating,reviews,distance,rad,category=0.5,context=0.5):
-    adj=.5 if rating is None or reviews is None else bayesian(rating,reviews)/5
-    d=max(0,1-distance/rad)
-    return round(.4*adj+.3*d+.2*category+.1*context,8)
-
-class ContractChecks(unittest.TestCase):
-    def test_01_parse_and_ref_resolution(self):
-        self.assertEqual(doc['openapi'],'3.0.3')
-        for obj in walk(doc):
-            if '$ref' in obj: self.assertIsInstance(resolve_local(obj['$ref']),dict)
-    def test_02_unique_operations_and_13_ops(self):
-        ops=[op['operationId'] for methods in doc['paths'].values() for method,op in methods.items() if method in ('get','post','put','patch','delete')]
-        self.assertEqual(len(ops),13);self.assertEqual(len(ops),len(set(ops)))
-    def test_03_all_srs_api_modules(self):
-        for p in ('/api/v1/auth/register','/api/v1/auth/login','/api/v1/auth/refresh','/api/v1/auth/logout','/api/v1/users/me','/api/v1/users/me/preferences','/api/v1/places/search','/api/v1/favorites'):
-            self.assertIn(p,doc['paths'])
-        self.assertNotIn('/api/v1/recommendations/feedback',doc['paths'])
-    def test_04_source_enum_mode(self):
-        q=doc['components']['schemas']['SearchRequest']['properties']
-        self.assertEqual(q['sourceMode']['enum'],['GOOGLE_DISCOVERY','OWNED_DATA'])
-        self.assertIn('PROVIDER_ORDER',q['rankingMode']['enum'])
-    def test_05_google_response_requires_provenance(self):
-        p=doc['components']['schemas']['SearchResponse']; required=p['required']
-        for field in ('sourceMode','radiusPolicy','isRadiusStrict','isExhaustive','candidateCount','coverageNotice','results'):self.assertIn(field,required)
-        example=doc['paths']['/api/v1/places/search']['post']['responses']['200']['content']['application/json']['example']
-        self.assertEqual(example['radiusPolicy'],'PROVIDER_BIAS_ONLY'); self.assertFalse(example['isRadiusStrict']);self.assertIsNone(example['scoreVersion'])
-        self.assertNotIn('foodRadarScore',example['results'][0]);self.assertNotIn('distanceMeters',example['results'][0])
-    def test_06_errors(self):
-        responses=doc['paths']['/api/v1/places/search']['post']['responses']
-        for status in ('400','422','429','502','503','504'): self.assertIn(status,responses)
-        self.assertIn('CLIENT_RATE_LIMITED',SRS.read_text(encoding='utf-8'))
-        self.assertIn('PROVIDER_QUOTA_EXHAUSTED',SRS.read_text(encoding='utf-8'))
-    def test_07_routing_nearby_one_call(self):
-        stub=FakeProvider();code,r=route_google({'latitude':10.7,'longitude':106.7,'radiusMeters':5000},stub)
-        self.assertEqual(code,200);self.assertEqual(stub.calls,1);self.assertEqual(r['retrievalMode'],'GOOGLE_NEARBY');self.assertTrue(r['isRadiusStrict'])
-    def test_08_routing_text_is_bias_not_strict(self):
-        stub=FakeProvider();code,r=route_google({'latitude':10.7,'longitude':106.7,'radiusMeters':5000,'query':' phở '},stub)
-        self.assertEqual(code,200);self.assertEqual(stub.calls,1);self.assertEqual(r['retrievalMode'],'GOOGLE_TEXT');self.assertFalse(r['isRadiusStrict']);self.assertFalse(r['isExhaustive'])
-    def test_09_google_invalid_filters_zero_calls(self):
-        for field,value in [('minRating',4.3),('minUserRatingCount',50),('openNow',True),('rankingMode','RATING')]:
-            stub=FakeProvider();code,r=route_google({'latitude':10.7,'longitude':106.7,'radiusMeters':5000,field:value},stub)
-            self.assertEqual(code,422);self.assertEqual(stub.calls,0)
-        stub=FakeProvider();code,_=route_google({'latitude':10.7,'longitude':106.7,'radiusMeters':5000,'query':'pho','placeType':'cafe'},stub)
-        self.assertEqual(code,422);self.assertEqual(stub.calls,0)
-    def test_10_validation_no_google_calls(self):
-        for r in (0,99,10001):
-            stub=FakeProvider();code,_=route_google({'latitude':10.7,'longitude':106.7,'radiusMeters':r},stub)
-            self.assertEqual(code,400);self.assertEqual(stub.calls,0)
-    def test_11_google_preserves_order_no_derived_score(self):
-        stub=FakeProvider();code,result=route_google({'latitude':10.7,'longitude':106.7,'radiusMeters':300},stub)
-        self.assertEqual([x['id'] for x in result['results']],['synthetic-A','synthetic-B']);self.assertIsNone(result['foodRadarScore']);self.assertIsNone(result['scoreVersion'])
-    def test_12_owned_score_bounds_and_distance_monotonic(self):
-        score1=owned_score(4.7,1200,100,5000);score2=owned_score(4.7,1200,4000,5000)
-        self.assertGreater(score1,score2)
-        for t in (score1,score2,owned_score(None,None,500,5000)):
-            self.assertGreaterEqual(t,0);self.assertLessEqual(t,1)
-    def test_13_adjusted_rating_reduces_sparse_bias(self):
-        self.assertLess(bayesian(5.0,2),bayesian(4.7,1200))
-    def test_14_doc_policy_consistency(self):
-        for doc_path in (ADR4,ADR5,ADR9,SRS):
-            s=doc_path.read_text(encoding='utf-8')
-            self.assertIn('GOOGLE_DISCOVERY',s)
-        self.assertIn('PROVIDER_BIAS_ONLY',ADR9.read_text(encoding='utf-8'))
-        self.assertIn('OWNED_DATA',ADR5.read_text(encoding='utf-8'))
-    def test_15_security_contract(self):
-        schemes=doc['components']['securitySchemes']
-        self.assertIn('refreshCookie',schemes)
-        for endpoint in ['/api/v1/auth/refresh','/api/v1/auth/logout']:
-            params=doc['paths'][endpoint]['post']['parameters']
-            self.assertTrue(any(p['name']=='X-CSRF-Token' and p['required'] for p in params))
-    def test_16_no_google_raw_cache_in_documents(self):
-        s=ADR4.read_text(encoding='utf-8').lower(); self.assertIn('không cache',s);self.assertIn('place id',s)
-
-if __name__=='__main__':unittest.main(verbosity=2)
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

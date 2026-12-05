@@ -1,22 +1,27 @@
-# FoodRadar — Low-Level Design
+# FoodRadar — Thiết kế chi tiết (LLD)
 
-> **Trạng thái:** **Được chủ dự án chấp thuận toàn bộ LLD hiện tại ngày 2026-11-29.** Chấp thuận thiết kế; không đồng nghĩa ứng dụng Spring Boot, Flyway migration hoặc kiểm thử runtime đã được triển khai/chạy. Baseline: 9 ADR và SRS đã Accepted, [OpenAPI v1](../openapi.yaml). Các ngưỡng vận hành phải được đo và cấu hình theo môi trường trước production.
+> **Trạng thái:** LLD-01..11 của bản thiết kế v1 ban đầu được chấp thuận ngày 2026-11-29. Bộ LLD hiện hành viết lại cho **cùng v1** ngày 2026-12-01, được chủ dự án chấp thuận ngày 04-12-2026. Bản cũ xem trong Git tại `fad7a73` và [OpenAPI v1 trước khi sửa](../history/openapi-v1.yaml). Chưa có mã ứng dụng v1.
+
+Đọc [SRS v1](../product-requirements.md), [ADR-010..015](../adr/README.md) và [OpenAPI v1](../openapi.yaml) cùng bộ LLD hiện tại. Các đoạn dưới ghi quyết định/điều kiện nghiệm thu của bản thiết kế ban đầu làm lịch sử; chấp thuận tài liệu hiện hành không xác nhận triển khai đã đạt các điều kiện đó.
 
 ## Mục lục theo giai đoạn
 
 | Tệp | Nội dung | Giai đoạn |
 |---|---|---|
-| [01-module-design.md](01-module-design.md) | Module, ownership và chiều phụ thuộc | 1A |
-| [02-discovery-module.md](02-discovery-module.md) | Search Use Case, source policy, request/response mapping | 1C |
-| [03-google-places-adapter.md](03-google-places-adapter.md) | Nearby/Text/Details, FieldMask, lỗi và call budget | 1C |
-| [04-recommendation-module.md](04-recommendation-module.md) | Ba strategy, scoring, missing data, synthetic fixtures | 1D |
-| [05-identity-security.md](05-identity-security.md) | JWT, refresh rotation, CSRF và concurrency | 1B |
-| [06-profile-module.md](06-profile-module.md) | Preferences, current account, xóa tài khoản | 1B |
-| [07-favorites-module.md](07-favorites-module.md) | Opaque references, ownership và unique race | 1B |
-| [08-database-design.md](08-database-design.md) | PostgreSQL DDL, thứ tự Flyway, transaction/lock | 1B |
-| [09-api-error-contracts.md](09-api-error-contracts.md) | Validation matrix và HTTP error semantics | 1E |
+| [01-module-design.md](01-module-design.md) | Module, quyền sở hữu và chiều phụ thuộc | 1A |
+| [02-discovery-module.md](02-discovery-module.md) | Luồng tìm kiếm, chính sách nguồn và ánh xạ request/response | 1C |
+| [03-google-places-adapter.md](03-google-places-adapter.md) | Nearby/Text/Details, FieldMask, lỗi và ngân sách lượt gọi | 1C |
+| [04-recommendation-module.md](04-recommendation-module.md) | Ba chiến lược, chấm điểm, dữ liệu thiếu và mẫu tổng hợp | 1D |
+| [05-identity-security.md](05-identity-security.md) | JWT, luân chuyển refresh, CSRF và xử lý đồng thời | 1B |
+| [06-profile-module.md](06-profile-module.md) | Tùy chọn, tài khoản hiện tại và xóa tài khoản | 1B |
+| [07-favorites-module.md](07-favorites-module.md) | Tham chiếu opaque, quyền sở hữu và tranh chấp ràng buộc duy nhất | 1B |
+| [08-database-design.md](08-database-design.md) | PostgreSQL DDL, thứ tự Flyway, giao dịch/khóa | 1B |
+| [09-api-error-contracts.md](09-api-error-contracts.md) | Ma trận xác minh và ngữ nghĩa lỗi HTTP | 1E |
 | [10-reliability-observability.md](10-reliability-observability.md) | Deadline, log, metric, quota và vận hành | 1E |
-| [11-testing-strategy.md](11-testing-strategy.md) | Test matrix và tiêu chí nghiệm thu | 1E |
+| [11-testing-strategy.md](11-testing-strategy.md) | Ma trận kiểm thử và tiêu chí nghiệm thu | 1E |
+| [12-catalog-geospatial.md](12-catalog-geospatial.md) | PostGIS, nguồn gốc, truy hồi và tìm văn bản | Bổ sung |
+| [13-redis-design.md](13-redis-design.md) | Giới hạn tốc độ, cache và chính sách xử lý lỗi | Bổ sung |
+| [14-ingestion-jobs.md](14-ingestion-jobs.md) | Job bền vững, lease và công bố dữ liệu | Bổ sung |
 
 ## Thứ tự nguồn chuẩn và thay đổi
 

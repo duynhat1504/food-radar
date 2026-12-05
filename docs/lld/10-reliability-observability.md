@@ -1,29 +1,38 @@
-# FoodRadar — LLD 10: Độ tin cậy và khả năng quan sát
+# LLD 10 — Ranh giới độ tin cậy và quan sát hệ thống
 
-> **Trạng thái:** Được chủ dự án chấp thuận · Giai đoạn 1E · Theo [SRS](../product-requirements.md), [ADR-006](../adr/0006-sync-and-async-processing.md), [ADR-007](../adr/0007-redis-caching.md).
+Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-012/013/014. Trách nhiệm: giới hạn tác động của lỗi và giúp chẩn đoán được. Các interface kỹ thuật gồm Deadline, RateLimiter, RequestContext và telemetry; ánh xạ lỗi theo nguồn nằm ở application/API. Không bọc mọi use case trong một decorator retry chung.
 
-## 1. Deadline và giới hạn tài nguyên
+## Cấu hình tài nguyên và deadline
 
-Luồng Search đồng bộ. Đề xuất cấu hình khởi đầu để kiểm thử: connect Google 500 ms, đọc/phản hồi 2 s, deadline adapter Search 3 s, tổng request Search 4 s; Details có deadline riêng 4 s. Giá trị phải đo lại với provider thực, ghi trong config có giới hạn và không được coi là SLO cam kết. Tổng deadline bao gồm xếp hàng tại bulkhead, gọi ngoài và serialize; timeout bên trong phải ngắn hơn deadline bên ngoài. Hủy cuộc gọi khi client ngắt nếu HTTP client hỗ trợ; không giữ transaction DB khi đợi Google.
+| Tài nguyên | Giới hạn ban đầu | Khi lỗi |
+|---|---|---|
+| HTTP search/details | Toàn request 4 giây | Timeout/lỗi capacity có kiểu; không giả thành 200 rỗng |
+| Google | Kết nối 500 ms/đọc 2 giây/toàn adapter 3 giây; pool 20/semaphore 20/không xếp hàng | Một lần thử; circuit/bulkhead 503, timeout 504 |
+| PostgreSQL | Search 750 ms; mutation 2 giây; chờ khóa 250 ms | Rollback trước 503; không trả thành công khi commit chưa rõ |
+| Hikari | API 10 mỗi instance, worker 4; DB tối đa 60 gồm dự phòng vận hành | Lấy connection tối đa 1 giây, sau đó 503; đo thời gian chờ |
+| Redis | Lệnh 50 ms, pool có ngưỡng | Từ chối/fallback theo từng use case trong LLD-13 |
+| Worker | 2 job đang chạy, chunk 250, lease 30 giây/heartbeat 10 giây, tối đa 5 lần thử | Retry có giới hạn, checkpoint và fencing |
+| Tắt ứng dụng | Ngừng admission/claim, đợi tối đa 20 giây | Lease khôi phục job còn lại; liveness process không phụ thuộc sức khỏe bên ngoài |
 
-HTTP connection pool, số outbound đồng thời và hàng chờ phải hữu hạn; khi hết chỗ, từ chối nhanh theo mã lỗi dịch vụ đã duyệt, không tạo thread vô hạn. Mỗi user Search tối đa một outbound Google Search attempt kể cả 5xx/timeout; tắt automatic retry ở client, proxy và interceptor. Không phân trang Google Search MVP. Rate limit FoodRadar theo guest IP/user ở biên → 429 `CLIENT_RATE_LIMITED`; quota Google → 503, không trộn. Có budget/feature flag để tắt Google trước khi phát sinh chi phí khi cấu hình/hạn mức không đạt. Details là thao tác riêng có ngân sách riêng.
+Không giữ giao dịch khi chờ Google/Redis hoặc hash mật khẩu. Không retry search; retry job nội bộ cần checkpoint/lease idempotent. Circuit breaker chỉ tác động Google, không làm ngắt mọi module. PostgreSQL lỗi chặn thao tác cần nguồn có thẩm quyền; lỗi cache/Google tùy chọn không được cản xóa tài khoản. Semaphore fallback owned ngăn Redis outage làm cạn pool DB. Đo chi phí kiểm tra phiên trong DB, không thay bằng cache thu hồi cũ.
 
-Không dùng Redis, Kafka/RabbitMQ hoặc `@Async` cho luồng Search. Owned query dùng DB statement timeout ngắn hơn deadline tổng; khi chưa có nguồn hợp pháp, trả 503 sớm. Khi provider lỗi, không fallback sang dữ liệu synthetic hoặc tự biến lỗi thành 200 rỗng. 200 rỗng chỉ có nghĩa truy xuất thành công nhưng không có ứng viên.
+```mermaid
+sequenceDiagram
+    participant A as API
+    participant B as Bulkhead/breaker
+    participant G as Google stub/provider
+    A->>B: request đã admission, có deadline
+    alt đầy hoặc circuit mở
+        B-->>A: 503 PROVIDER_BUSY
+    else được phép
+        B->>G: một lần thử
+        G-->>B: phản hồi hoặc timeout
+        B-->>A: kết quả có kiểu, trả permit
+    end
+```
 
-## 2. Transaction và lỗi
+Log JSON có cấu trúc với requestId, operationId, kết quả, thời gian và nhãn nguồn/strategy/config hữu hạn. JobId chỉ có thể là khóa đối chiếu log đã che và có thời hạn, không phải nhãn metric. Không ghi email/userId/query thô/GPS chính xác/token/key/payload provider vào log/trace/baggage. Endpoint Actuator riêng tư; chỉ trả health tối thiểu công khai, metric/admin yêu cầu mạng riêng và xác thực. Không tin trace/request ID do client gửi để chèn trường log. [Kế hoạch quan sát](../observability-plan.md) có tám dashboard và ngưỡng hành động.
 
-HTTP gọi Google không nằm trong `@Transactional`. Các thao tác ghi user dùng giao dịch PostgreSQL ngắn, thứ tự khóa `users → refresh_sessions → preferences/favorites` theo [08-database-design.md](08-database-design.md). Xóa tài khoản rollback toàn bộ khi một bước thất bại; 204 chỉ sau commit. Refresh rotation/replay và duplicate favorite có kiểm thử race. Không retry tự động transaction có side effect khi chưa chứng minh idempotency. Mapping status/code tập trung ở [09-api-error-contracts.md](09-api-error-contracts.md).
+Liveness phản ánh khả năng điều khiển process, không gọi Google/Redis/DB. Readiness API cần DB/schema/config và trạng thái khả năng nguồn; Google tùy chọn không tham gia. Redis outage báo degraded nhưng quyết định admission theo từng endpoint. Readiness worker cần DB/artifact; lúc tắt hoàn tất chunk hoặc để lease hết hạn. Redis không che lỗi DB/node.
 
-## 3. Log và metric
-
-Mỗi request có `requestId` UUID; log cấu trúc gồm thời điểm, operationId, sourceMode/retrievalMode, trạng thái, thời gian, mã lỗi, số outbound call, phiên bản scoring và cờ feature gate. Không ghi tọa độ GPS chính xác, query thô nếu có thể chứa PII, email, password, access/refresh/CSRF token, API key, Place payload, Google response hoặc Place ID làm metric label. Log server về SQLSTATE/constraint chỉ trong kênh nội bộ đã che dữ liệu. Metrics có cardinality hữu hạn: request count, p50/p95/p99 latency theo endpoint/source, provider method/SKU profile/call count, timeout/quota/5xx, empty result rate, DB pool wait và refresh replay count. Tách stub vs live trong dashboard để không đánh đồng.
-
-Trace span chỉ chứa tên operation, requestId và trạng thái; không thêm GPS vào baggage/URL. Redaction test bắt log ở cả happy path, exception và HTTP client debug mode; tắt wire logging payload production. Log retention, backup retention và quyền truy cập phải được chốt trong chính sách dữ liệu trước public release.
-
-## 4. Báo động và vận hành
-
-Alert khi quota/budget gần ngưỡng, Google 503/504 tăng, outbound count >1/search, DB pool cạn, refresh replay tăng bất thường. Google billing alert chỉ cảnh báo, không phải hard cap; cần quota backend và feature kill switch. Mỗi deploy ghi phiên bản schema Flyway, API và scoreVersion; không đưa secret vào health endpoint. Health/readiness phân biệt ứng dụng/DB và provider tùy chọn, để Google lỗi không khiến quy trình xóa tài khoản bị báo sai.
-
-## 5. Nghiệm thu
-
-WireMock lỗi chậm/5xx/quota chứng minh deadline, một call và mã lỗi; load test với stub ở 10/50/100 RPS ghi CPU, memory, pool wait, p95 và error rate. NFR thử nghiệm từ SRS là p95 nội bộ <300 ms ở 50 RPS với stub, chưa đạt cho đến khi có báo cáo cấu hình máy và kết quả chạy. Audit log không có secret/GPS/raw payload; live provider latency/billing đo riêng sau khi được phép. Public release còn cần attribution, Privacy/Terms, giấy phép và bằng chứng test thực tế.
+T-RELIABLE-01 tạo bão Google 429/5xx/trễ/ngắt kết nối trong khi request owned/auth chạy đồng thời; permit/pool trở về giới hạn. T-REDIS-03 kiểm tra outage/stampede, T-JOB-02/03 kiểm tra crash, T-OPS-01 restart/restore, T-OBS-01 kiểm toán log/span/metric. Đo p95, lỗi và khôi phục theo workload; [benchmark](../performance-benchmark-plan.md) nêu nghiệm thu/tiêm lỗi. Chưa có bằng chứng runtime thì chưa tuyên bố khả năng chịu lỗi.

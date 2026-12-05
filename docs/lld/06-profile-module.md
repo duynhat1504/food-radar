@@ -1,30 +1,34 @@
-# FoodRadar — LLD 06: Profile và xóa tài khoản
+# LLD 06 — Hồ sơ, tùy chọn và xóa tài khoản
 
-> **Trạng thái:** Được chủ dự án chấp thuận · Giai đoạn 1B · Theo [OpenAPI](../openapi.yaml), [05-identity-security.md](05-identity-security.md), [08-database-design.md](08-database-design.md).
+Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-015. Giữ các bất biến bảo mật của identity; path HTTP và cơ chế tránh ghi đè preferences thay đổi.
 
-## 1. Ca sử dụng và dữ liệu
+## Trách nhiệm, đầu vào/đầu ra và interface
 
-`profile.api` sở hữu `GET /users/me`, `DELETE /users/me`, `GET/PUT /users/me/preferences`; module sở hữu duy nhất `user_preferences`. `GET /me` gọi `identity.contract.CurrentAccountReader` để lấy `id,email,createdAt`, ánh xạ `UserProfile`, không đọc `users` bằng repository profile. Preferences lấy `userId` từ `CurrentUserProvider`, không từ body/path. Tìm kiếm v1 không tự đọc tùy chọn đã lưu; thêm cá nhân hóa sau này cần contract và thay đổi được duyệt.
+`profile.api` sở hữu getMe/deleteMe/getPreferences/putPreferences. `PreferenceReader.read(currentUserId)->PreferenceSnapshot` là contract duy nhất discovery được gọi. Identity trả AccountSummary, không trả entity. Preferences lưu mảng tối đa 20 ID taxonomy ẩm thực/ăn kiêng khác nhau (mỗi ID tối đa 40 ký tự), maxBudgetVnd tùy chọn 0..10000000 và version phía server. ID taxonomy lạ trả 400; trường thiếu trong PUT được đặt lại thành mảng rỗng/null. Không lưu GPS hoặc trường Google.
 
-`PUT` là **thay thế** toàn bộ tùy chọn theo OpenAPI; trường bỏ qua trở thành giá trị mặc định rỗng/null theo mô hình đã chốt khi implement. Chỉ nhận `favoriteCuisines` và `dietaryPreferences` tối đa 20 giá trị duy nhất, mỗi chuỗi tối đa 40 ký tự, `maxBudgetVnd` 0–10.000.000 nếu có. Trim/normalize và từ chối trùng sau normalize; không lưu thuộc tính Google hoặc GPS. GET khi chưa có dòng trả object tùy chọn rỗng theo contract, không 404.
+## Dữ liệu, thuật toán và trình tự
 
-## 2. Giao dịch xóa
+GET khi chưa có hàng trả đối tượng rỗng phiên bản 0 và ETag `"0"`. PUT cần `If-Match` chứa đúng một số nguyên trong dấu nháy kép; thiếu trả 428, sai định dạng 400, khác phiên bản 412. Trong khóa vòng đời user, so DB version, upsert version+1 và trả ETag mới. Không cache preferences: request cá nhân hóa tiếp theo đọc giá trị đã commit. Phản hồi riêng tư dùng `Cache-Control: no-store`.
 
-```text
-DELETE /api/v1/users/me {confirmation: DELETE_MY_ACCOUNT}
-  -> xác thực bearer, kiểm body (sai -> 400)
-  -> @Transactional, khóa users(id) FOR UPDATE; xác nhận ACTIVE
-  -> favorites.contract.FavoritesDataRemoval.removeAllForUser(userId)
-  -> xóa user_preferences do profile sở hữu
-  -> identity.contract.AccountDeletionOperations.deleteAuthenticatedAccount(userId)
-       thu hồi/xóa refresh_sessions, xóa users
-  -> commit, rồi HTTP 204 và xóa auth cookies nếu có
+```mermaid
+sequenceDiagram
+    actor U as Người dùng
+    participant P as Profile
+    participant I as Identity
+    participant DB as PostgreSQL
+    U->>P: PUT preferences + If-Match
+    P->>I: khóa user đang hoạt động
+    P->>DB: so phiên bản, thay trường, tăng version
+    DB-->>P: snapshot đã commit
+    P-->>U: 200 và ETag mới, hoặc 412
 ```
 
-Không gọi Google/HTTP trong giao dịch. Các module tham gia cùng transaction manager; không `REQUIRES_NEW`, không gọi repository module khác. FK `ON DELETE RESTRICT` giúp bắt lỗi thiếu cleanup. Lỗi giữa chừng rollback tất cả. Các mutation khác cùng user khóa dòng `users` trước nên không tạo favorite/preferences/session mới sau khi xóa. JWT cũ không qua kiểm user/family còn hoạt động. 204 xác nhận xóa trên DB chính; backup/audit kỹ thuật tuân chính sách retention công khai chưa chốt, không tuyên bố mọi bản sao biến mất tức thì.
+## Giao dịch, tranh chấp và xóa
 
-## 3. Lỗi và kiểm thử
+Điều phối xóa mở giao dịch REQUIRED qua proxy: khóa user đang hoạt động qua identity; favorites xóa các tham chiếu; ingestion tách ID operator/quyền sở hữu khỏi job/artifact còn lưu; xóa preferences; identity thêm hàng `deletion_receipts` tối thiểu rồi xóa refresh token, family và user. FK RESTRICT phát hiện khi bỏ sót bước dọn. Không dùng REQUIRES_NEW hoặc phụ thuộc HTTP/Redis. Mọi lỗi rollback. Trả 204 sau khi DB chính commit; JWT cũ bị từ chối ở request kế tiếp khi kiểm tra DB. Request đã xác thực trước đó có thể hoàn thành; không hứa hủy hồi tố.
 
-Thiếu/sai token hoặc user không còn hợp lệ → 401; body xác nhận sai → 400; thành công → 204 theo OpenAPI. Lỗi DB → rollback và 5xx chung, không trả 204. `AccountDeletionOperations` tự kiểm caller/current user; ArchUnit giới hạn phụ thuộc tĩnh vào `profile.application`, kiểm thử runtime bảo vệ thêm.
+Sau khi job được cho phép lúc tạo, worker không phụ thuộc phiên của operator đã xóa; quyền nguồn được kiểm tra lại lúc công bố. Identity đã xóa không thể poll/retry. Chủ dự án có quyền cao xử lý công việc lỗi còn lưu qua quy trình offline có kiểm toán, không tạo đường vòng admin công khai. Xóa khỏi backup theo [chính sách riêng tư](../data-and-privacy.md).
 
-Testcontainers kiểm xóa đủ users/sessions/preferences/favorites, rollback khi lỗi ở từng bước, concurrent favorite/refresh/PUT so với delete, FK RESTRICT, JWT cũ 401. Kiểm PUT replacement, allowlist, duplicate, budget bounds và hai user tách biệt. Chính sách backup/retention và xử lý yêu cầu pháp lý cần chủ dự án phê duyệt trước public release.
+## Lỗi, cấu hình và test
+
+401 phiên sai, 400 xác nhận/trường sai, 412 phiên bản cũ, 428 thiếu điều kiện, 503 DB không sẵn sàng, 500 rollback bất ngờ. Khóa user chung cố ý tuần tự hóa ghi; benchmark user nóng trước khi nới lỏng. T-PREF-01 kiểm tra hai PUT cùng ETag cho một 200/một 412; T-DELETE-01 tiêm lỗi từng bước dọn, xác nhận không xóa một phần và tranh chấp với favorite/refresh/tạo import; T-SEC-01 kiểm tra cô lập hai người dùng và không rò cache riêng tư. Nghiệm thu dựa trên trạng thái DB sau commit, không chỉ số lần gọi Mockito.

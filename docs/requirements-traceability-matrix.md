@@ -1,0 +1,32 @@
+# Ma trận truy vết yêu cầu
+
+Trạng thái: **Accepted** cho cấu trúc truy vết ngày 04-12-2026. [Ma trận dạng máy đọc](requirements-traceability.json) được kiểm tra liên kết ID/tệp/operation/bảng/task/test. HLD của mọi dòng là [kiến trúc](architecture-overview.md); model vật lý ở [schema](design/schema.sql). Tiêu chí nghiệm thu lấy từ [SRS](product-requirements.md) và [danh mục test](lld/11-testing-strategy.md). NOT_RUN nghĩa là chưa có bằng chứng nghiệm thu runtime dù kiểm tra tĩnh đã đạt.
+
+`all` trong cột operation hoặc bảng biểu thị một bất biến áp dụng xuyên suốt, không phải tên operation OpenAPI hay bảng SQL theo nghĩa đen.
+
+| Yêu cầu | ADR | HLD/LLD | API operation | Model dữ liệu | Task | Test | Bằng chứng nghiệm thu |
+|---|---|---|---|---|---|---|---|
+| FR-SOURCE-01 | [0010](adr/0010-owned-catalog-and-geospatial-search.md) | [02-discovery-module](lld/02-discovery-module.md) | searchPlaces | data_sources, datasets | P4.08 | T-API-02 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-GEO-01 | [0010](adr/0010-owned-catalog-and-geospatial-search.md) | [12-catalog-geospatial](lld/12-catalog-geospatial.md) | searchPlaces | owned_places | P4.01 | T-GEO-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-TEXT-01 | [0010](adr/0010-owned-catalog-and-geospatial-search.md) | [12-catalog-geospatial](lld/12-catalog-geospatial.md) | searchPlaces | owned_places, food_categories | P4.03 | T-GEO-02 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-FILTER-01 | [0010](adr/0010-owned-catalog-and-geospatial-search.md) | [12-catalog-geospatial](lld/12-catalog-geospatial.md) | searchPlaces | owned_places, place_opening_hours, place_opening_exceptions | P4.07 | T-GEO-02 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-RANK-01 | [0011](adr/0011-personalized-ranking.md) | [04-recommendation-module](lld/04-recommendation-module.md) | searchPlaces | owned_places | P5.03 | T-RANK-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-PERSONAL-01 | [0011](adr/0011-personalized-ranking.md) | [04-recommendation-module](lld/04-recommendation-module.md) | searchPlaces | user_preferences | P5.04 | T-RANK-02 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-CATALOG-01 | [0010](adr/0010-owned-catalog-and-geospatial-search.md) | [12-catalog-geospatial](lld/12-catalog-geospatial.md) | listCategories, getPlaceDetails | data_sources, datasets, dataset_versions, food_categories | P3.02 | T-DATA-02 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-IMPORT-01 | [0013](adr/0013-durable-ingestion.md) | [14-ingestion-jobs](lld/14-ingestion-jobs.md) | createImportJob, getImportJob | import_jobs, import_artifacts | P3.03 | T-JOB-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-JOB-01 | [0013](adr/0013-durable-ingestion.md) | [14-ingestion-jobs](lld/14-ingestion-jobs.md) | retryImportJob | import_jobs, dataset_versions | P3.08 | T-JOB-03 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-GOOGLE-01 | [0010](adr/0010-owned-catalog-and-geospatial-search.md) | [03-google-places-adapter](lld/03-google-places-adapter.md) | searchPlaces, getPlaceDetails | provider_budgets | P7.01 | T-GOOGLE-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-AUTH-01 | [0015](adr/0015-v1-contract-and-module-scope.md) | [05-identity-security](lld/05-identity-security.md) | register, login, refreshSession, logout | users, session_families, refresh_sessions | P2.06 | T-AUTH-02 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-PREF-01 | [0015](adr/0015-v1-contract-and-module-scope.md) | [06-profile-module](lld/06-profile-module.md) | getMe, getPreferences, putPreferences | users, user_preferences | P2.08 | T-PREF-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-FAV-01 | [0015](adr/0015-v1-contract-and-module-scope.md) | [07-favorites-module](lld/07-favorites-module.md) | listFavorites, addFavorite, deleteFavorite | favorite_places | P2.10 | T-FAV-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| FR-DELETE-01 | [0015](adr/0015-v1-contract-and-module-scope.md) | [06-profile-module](lld/06-profile-module.md) | deleteMe | users, session_families, refresh_sessions, user_preferences, favorite_places | P2.11 | T-DELETE-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-ARCH-01 | [0015](adr/0015-v1-contract-and-module-scope.md) | [01-module-design](lld/01-module-design.md) | all | all | P1.07 | T-ARCH-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-SEC-01 | [0015](adr/0015-v1-contract-and-module-scope.md) | [05-identity-security](lld/05-identity-security.md) | all | users, session_families | P2.12 | T-SEC-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-REDIS-01 | [0012](adr/0012-redis-rate-limits-and-cache.md) | [13-redis-design](lld/13-redis-design.md) | all | datasets, owned_places | P6.06 | T-REDIS-02 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-COST-01 | [0012](adr/0012-redis-rate-limits-and-cache.md) | [13-redis-design](lld/13-redis-design.md) | searchPlaces, getPlaceDetails | provider_budgets | P6.03 | T-COST-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-RELIABLE-01 | [0014](adr/0014-performance-observability-and-deployment.md) | [10-reliability-observability](lld/10-reliability-observability.md) | all | all | P7.05 | T-RELIABLE-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-PERF-01 | [0014](adr/0014-performance-observability-and-deployment.md) | [10-reliability-observability](lld/10-reliability-observability.md) | all | owned_places, import_jobs | P10.10 | T-PERF-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-EVAL-01 | [0011](adr/0011-personalized-ranking.md) | [04-recommendation-module](lld/04-recommendation-module.md) | searchPlaces | owned_places | P5.07 | T-EVAL-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-OBS-01 | [0014](adr/0014-performance-observability-and-deployment.md) | [10-reliability-observability](lld/10-reliability-observability.md) | all | all | P9.05 | T-OBS-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-OPS-01 | [0014](adr/0014-performance-observability-and-deployment.md) | [10-reliability-observability](lld/10-reliability-observability.md) | all | all | P11.03 | T-OPS-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |
+| NFR-DATA-01 | [0010](adr/0010-owned-catalog-and-geospatial-search.md) | [12-catalog-geospatial](lld/12-catalog-geospatial.md) | searchPlaces, createImportJob | data_sources, datasets, owned_places | P0.02 | T-DATA-01 | NOT_RUN; gắn commit/báo cáo sau khi chạy |

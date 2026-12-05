@@ -1,136 +1,109 @@
-# FoodRadar — LLD 08: PostgreSQL và Flyway
+# LLD 08 — Thiết kế vật lý PostgreSQL và giao dịch
 
-> **Trạng thái:** Được chủ dự án chấp thuận · Giai đoạn 1B · **Nguồn chuẩn:** [ADR-003](../adr/0003-postgresql-primary-database.md), [ADR-004](../adr/0004-google-places-provider.md), [OpenAPI](../openapi.yaml). Đây là DDL thiết kế để đưa vào Flyway khi khởi tạo Spring Boot, chưa phải migration đã chạy.
+Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-010/013/015. [schema.sql](../design/schema.sql) là nguồn DDL thiết kế duy nhất, chưa phải migration đã chạy. Không sao chép ví dụ khái niệm mâu thuẫn trong ADR cũ vào đường Flyway hiện hành.
 
-## 1. Quyền sở hữu và phạm vi
+## Trách nhiệm và model
 
-Một PostgreSQL, một transaction manager. `identity` sở hữu `users`, `refresh_sessions`; `profile` sở hữu `user_preferences`; `favorites` sở hữu `favorite_places`. Module khác chỉ truy cập qua `contract`, không dùng repository hoặc SQL của chủ sở hữu. Không có bảng Google payload, lịch sử GPS, interaction hay owned places trong schema mặc định. PostgreSQL dùng UTC `timestamptz`; ứng dụng tự cấp UUID. Flyway quản lý DDL, production đặt Hibernate `ddl-auto=validate`.
+Identity quản lý tài khoản/family/token; profile quản lý preferences; favorites quản lý tham chiếu; catalog quản lý snapshot địa điểm theo nguồn; ingestion quản lý job/artifact bền vững; discovery quản lý admission provider. FK xuyên module bảo vệ toàn vẹn, không cấp quyền viết SQL vào bảng module khác. Dùng UTC `timestamptz` cho thời điểm, múi giờ IANA cho giờ địa phương, UUID cho định danh, số nguyên VND và geography WGS84. Mọi quyền xử lý theo nguồn là cấu hình đã review, không nhận phê duyệt do người dùng gửi.
 
-## 2. Danh mục migration đề xuất
+```mermaid
+erDiagram
+    users ||--o{ session_families : owns
+    session_families ||--o{ refresh_sessions : rotates
+    users ||--o| user_preferences : chooses
+    users ||--o{ favorite_places : saves
+    data_sources ||--o{ datasets : licenses
+    datasets ||--o{ dataset_versions : versions
+    datasets ||--o{ place_source_references : identifies
+    dataset_versions ||--o{ owned_places : contains
+    place_source_references ||--o{ owned_places : persists_identity
+    owned_places ||--o{ place_categories : classified
+    food_categories ||--o{ place_categories : taxonomy
+    owned_places ||--o{ place_opening_hours : schedule
+    owned_places ||--o{ place_opening_exceptions : overrides
+    import_artifacts ||--o{ import_jobs : input
+    dataset_versions ||--o| import_jobs : built_by
+```
 
-| Tệp khi bootstrap | Nội dung | Điều kiện |
+## Từ điển dữ liệu và ràng buộc
+
+| Bảng / module sở hữu | Khóa và trường | Toàn vẹn / cách truy cập |
 |---|---|---|
-| `src/main/resources/db/migration/V1__identity.sql` | `users`, `refresh_sessions`, index và constraint | MVP |
-| `src/main/resources/db/migration/V2__profile.sql` | `user_preferences` | MVP |
-| `src/main/resources/db/migration/V3__favorites.sql` | `favorite_places` | MVP |
-| `docs/lld/` (phác thảo `V4__owned_places.sql`) | PostGIS, dữ liệu sở hữu và provenance | Chưa đặt trong `db/migration`; chỉ đưa vào Flyway active path sau khi duyệt giấy phép |
+| users / identity | UUID, normalized_email, password_hash, status, role, thời điểm | Email chuẩn hóa unique; mặc định USER; OPERATOR chỉ cấp có kiểm soát |
+| session_families / identity | id, user_id, expiry, revoked_at | Một hàng thu hồi có thẩm quyền; chỉ mục theo user; FK RESTRICT |
+| refresh_sessions / identity | id, family_id, generation, hash 32 byte, hash_key_id, expiry, consumed_at | Hash và family/generation unique; giữ token đã tiêu thụ tới hết hạn family |
+| deletion_receipts / identity | id, user_id, deleted_at, retention_until | Biên nhận tối thiểu không có FK tới user đã xóa; đối chiếu restore trong hạn lưu |
+| user_preferences / profile | user PK, hai mảng tag có ngưỡng, ngân sách, version | version>0, mảng≤20; ứng dụng xác thực taxonomy/không trùng |
+| favorite_places / favorites | id/user/provider/ID mờ/thời điểm | Tham chiếu unique/user; chỉ mục cho thứ tự keyset; không lưu snapshot hiển thị |
+| data_sources / catalog | loại/trạng thái/giấy phép/hash bằng chứng/ghi công/quyền/hạn | Allowlist không chứa Google; JSONB quyền có schema hữu hạn đã review |
+| datasets / catalog | source_id, môi trường, active_version_id | Chỉ một nguồn; FK tổ hợp cấm trỏ phiên bản dataset khác |
+| dataset_versions / catalog | dataset, trạng thái, hash nội dung, phiên bản chuẩn hóa/thời điểm | Mỗi dataset chỉ một bản ACTIVE nhờ unique một phần; bất biến sau công bố |
+| place_source_references / catalog | place_id ổn định, dataset, external_id | Dataset/external ID unique; không tự gộp thực thể xuyên nguồn |
+| owned_places / catalog | PK phiên bản/địa điểm, tọa độ/tên/loại/rating/giá/hạn giờ/xuất xứ | Khoảng hợp lệ, tuple rating/giá đầy đủ, FK tổ hợp; bằng chứng từng trường JSONB |
+| food_categories / catalog | ID/loại/hiển thị/alias/phiên bản taxonomy | Taxonomy cố định đã review; đổi cần phiên bản taxonomy/config mới |
+| place_categories / catalog | tổ hợp phiên bản/địa điểm/danh mục | Khớp quan hệ qua FK; ứng dụng kiểm tra xuất xứ tag |
+| place_opening_hours / catalog | phiên bản/địa điểm/thứ/giờ bắt đầu-kết thúc | Tách khoảng qua đêm, [start,end) nửa mở, importer kiểm tra không chồng |
+| place_opening_exceptions / catalog | phiên bản/địa điểm/ngày, JSONB khoảng hữu hạn | `[]` là đóng; ngoại lệ ghi đè giờ tuần; không đủ dữ kiện thì chưa biết |
+| import_artifacts / ingestion | id/owner/storage key/hash/kích thước/hạn/định dạng | NDJSON bất biến≤100 MiB; API không nhận URL/path tùy ý |
+| import_jobs / ingestion | ID/trạng thái/lần thử/thế hệ lease/checkpoint/bộ đếm/idempotency/lỗi | Mỗi dataset một job đang tiến hành; ràng buộc trạng thái; accepted+rejected+duplicates=processed |
+| provider_budgets / discovery | PK loại kỳ/ngày/SKU, số reservation/cap | Bộ đếm≤cap; admission ngày+tháng nguyên tử |
 
-Không sửa migration đã phát hành: tạo `Vn+1` để thay đổi. Không dùng repeatable migration cho dữ liệu cá nhân hoặc seed quán giả. Chạy migration từ DB rỗng và từ bản trước trong CI; sao lưu và thử khôi phục trước rollout có dữ liệu thật.
+Không có bảng `ranking_configurations`: tệp cấu hình bất biến đã review đủ tới khi có nhu cầu chỉnh runtime. Không tạo `user_interactions`, outbox hay processed-events khi chưa chọn luồng event/đồng thuận. `normalized_name` phi chuẩn hóa và projection cache chi tiết là chủ ý; dữ kiện gốc nằm trong bảng. JSONB chỉ cho dạng bằng chứng/quyền/ngoại lệ biến thiên, không thay trường truy vấn chính. Ghi nguồn/thời điểm quan sát/hạn hiệu lực cho mỗi dữ kiện tùy chọn trong provenance JSON đã kiểm tra; từ chối dữ kiện được khẳng định mà thiếu xuất xứ.
 
-## 3. `V1__identity.sql` — DDL đề xuất
+## Chỉ mục và lựa chọn SQL
 
-```sql
-CREATE TABLE users (
-    id UUID PRIMARY KEY,
-    email_normalized VARCHAR(254) NOT NULL,
-    password_hash VARCHAR(255) NOT NULL,
-    status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT uq_users_email UNIQUE (email_normalized),
-    CONSTRAINT ck_users_status CHECK (status IN ('ACTIVE', 'DISABLED')),
-    CONSTRAINT ck_users_email_nonblank CHECK (length(btrim(email_normalized)) > 0)
-);
+GiST(location) thu hẹp bán kính; GIN(normalized_name gin_trgm_ops) hỗ trợ substring/trigram; B-tree(version,type,id) thu hẹp snapshot/loại; chỉ mục category đảo cho EXISTS; job có các chỉ mục một phần ready/lease/inflight. Không tạo expression index cho `unaccent` bằng wrapper khai báo immutable sai. Expression index trên lower(normalized_name) thừa vì tên đã được chuyển chữ thường. INCLUDE index lớn cho Details tăng chi phí ghi/cache; chỉ xét khi đo thấy lợi ích index-only. GIN trên mọi JSON provenance chưa có lý do.
 
-CREATE TABLE refresh_sessions (
-    id UUID PRIMARY KEY,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-    family_id UUID NOT NULL,
-    generation INTEGER NOT NULL CHECK (generation >= 0),
-    token_hash BYTEA NOT NULL,
-    hash_key_id VARCHAR(32) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    expires_at TIMESTAMPTZ NOT NULL,
-    consumed_at TIMESTAMPTZ,
-    revoked_at TIMESTAMPTZ,
-    CONSTRAINT uq_refresh_token_hash UNIQUE (token_hash),
-    CONSTRAINT uq_refresh_family_generation UNIQUE (family_id, generation),
-    CONSTRAINT ck_refresh_expiry CHECK (expires_at > created_at)
-);
-CREATE INDEX ix_refresh_user_family ON refresh_sessions(user_id, family_id);
-CREATE INDEX ix_refresh_expiry ON refresh_sessions(expires_at);
+Dùng JPA cho CRUD user, JDBC SQL/projection trực tiếp cho truy hồi không gian/claim/nhập khối. Collection lazy JPA không được gây N+1; đếm query trong test, chỉ lấy projection cần, tắt Open Session in View. Specification có thể biểu diễn predicate tùy chọn đơn giản; không ép SQL không gian qua Criteria. Hoãn jOOQ vì tốn công sinh mã/dependency tới khi độ phức tạp query cho thấy lợi ích an toàn đáng kể.
+
+SQL nâng cao: JOIN/EXISTS lọc category mà không nhân hàng; CTE cho claim/update; INSERT ON CONFLICT cho hàng idempotent; keyset favorites; aggregation cho chất lượng nhập liệu; `row_number` trên external_id có thể chẩn đoán bản trùng trong benchmark staging. COPY vào cấu trúc tạm/staging là phương án cần đo so với batch prepared insert (250 hàng), không bỏ qua xác thực provenance. Tránh ORM hydration cho projection 5.000 ứng viên. Mọi query có scope nguồn/phiên bản; không tự COUNT(*) chỉ để phân trang top-K.
+
+## Hợp đồng giao dịch và isolation
+
+| Use case | Ranh giới / isolation / bất biến |
+|---|---|
+| Register | READ COMMITTED insert; unique email chuẩn hóa là nguồn chuẩn; hash trước giao dịch |
+| Login | Kiểm tra mật khẩu ngoài khóa; sau đó khóa user, kiểm tra lại trạng thái/phiên bản hash, tạo family/token; gửi cookie sau commit |
+| Refresh | Tra hash token không khóa → khóa user → family → token → tiêu thụ và thêm generation; một lần commit |
+| Replay | Cùng thứ tự khóa, thu hồi family, trả REPLAY có kiểu; commit rồi controller ánh xạ 401, không throw làm rollback |
+| Logout | Khóa user/family, đánh dấu thu hồi, commit, xóa cookie đúng Path |
+| Favorites / preferences | Khóa user qua identity guard, constraint/version trên bảng mình; ban đầu tuần tự hóa sửa đổi cùng user |
+| Xóa tài khoản | Profile điều phối; khóa user → dọn từng chủ sở hữu → receipt xóa tối thiểu → xóa token/family/user; hoặc toàn bộ hoặc không gì trong DB chính |
+| Search | Snapshot REPEATABLE READ chỉ đọc, có ngưỡng, chọn quyền nguồn/phiên bản + ứng viên; kết thúc trước ranking |
+| Tạo job | Khóa user/kiểm tra role → artifact → dataset guard → phiên bản staging + job; dedupe/xung đột inflight nguyên tử |
+| Claim/chunk | Khóa hàng/lease READ COMMITTED ngắn; fencing chunk + ghi catalog + checkpoint cùng giao dịch |
+| Công bố | Fencing job → khóa nguồn → dataset; kiểm tra quyền/base version; nghỉ bản cũ, kích hoạt bản mới + COMPLETED cùng commit |
+| Admission ngân sách | Khóa DAY rồi MONTH theo thứ tự kỳ/ngày/SKU; kiểm tra và tăng cả hai hoặc không gì; commit trước HTTP |
+
+READ COMMITTED là mặc định vì constraint/khóa bảo vệ các bất biến này. REPEATABLE READ dùng cho snapshot catalog ngắn, không cho import dài. SERIALIZABLE có thể bảo vệ bất biến nhiều hàng tương lai nhưng cần xử lý retry 40001; nó không tự động sửa mọi vấn đề. Chỉ retry deadlock/serialization có giới hạn cho chunk nội bộ đã chứng minh idempotent, không retry cấp token hay gọi Google. Ban đầu timeout chờ khóa 250 ms, statement search 750 ms, mutation 2 giây; timeout tài nguyên trả 503, không trả thành công. Giao dịch PostgreSQL lỗi phải rollback trước khi thử lại.
+
+```mermaid
+sequenceDiagram
+    participant API as Refresh API
+    participant S as Transactional identity service
+    participant DB as PostgreSQL
+    API->>S: rotate(hash)
+    S->>DB: khóa user/family/token
+    alt token cũ đã tiêu thụ
+        S->>DB: thu hồi family
+        DB-->>S: commit
+        S-->>API: kết quả REPLAY
+        API-->>API: ánh xạ 401 sau commit
+    else token hợp lệ
+        S->>DB: tiêu thụ cũ + thêm mới
+        DB-->>S: commit
+        S-->>API: kết quả token
+    end
 ```
 
-`token_hash` là HMAC-SHA-256 của token ngẫu nhiên 256 bit với khóa server, không lưu token gốc. `hash_key_id` cho phép xác minh bằng khóa hiện hành và khóa cũ trong cửa sổ chuyển khóa (tối đa tuổi thọ refresh), rồi loại khóa cũ; không thử một tập khóa vô hạn. `family_id` cũng là `sid` trong JWT, cố định qua các lần xoay vòng. Lưu các dòng đã tiêu thụ đến hết cửa sổ phát hiện phát lại; job xóa phiên hết hạn phải dùng thời hạn lưu giữ đã duyệt, không xóa ngay token vừa tiêu thụ. Hash/khóa được quản lý theo [05-identity-security.md](05-identity-security.md). `email_normalized` chuẩn hóa ở ứng dụng rồi dùng unique constraint; không đặt kỳ vọng collation tự làm việc đó.
+Khóa user nóng là baseline có chủ ý. Đo trước khi thay khóa độc quyền user bằng khóa lifecycle chia sẻ kết hợp hàng optimistic/khóa family; thay đổi này cần regression cho race xóa/refresh. Không I/O ngoài hoặc hash mật khẩu trong lúc giữ khóa. Tránh tự gọi phương thức trong cùng đối tượng làm bỏ qua proxy `@Transactional`; dùng application service/proxy khác hoặc TransactionTemplate.
 
-## 4. `V2__profile.sql` và `V3__favorites.sql`
+## Migration, bảo trì và khôi phục
 
-Nội dung `V2__profile.sql`:
+Kế hoạch migration: V1 identity/family/token; V1 profile/favorites; V3 extension/catalog đã duyệt; V4 artifact/job; V5 ngân sách provider. Seed taxonomy riêng, synthetic chỉ demo/test, không ngầm đưa vào Flyway production. Vì chưa có ứng dụng nên đây là schema mới; nếu schema cũ được triển khai giữa lúc đó, tạo migration backfill/kiểm tra family thay vì sửa checksum đã phát hành. Thay đổi lớn theo expand/backfill/switch/contract, binary rollback tương thích schema, khóa migration và một runner. Chỉ mục concurrent cần migration Flyway riêng không giao dịch và cách sửa chỉ mục invalid. Không tự `repair` checksum lỗi chưa hiểu nguyên nhân.
 
-```sql
-CREATE TABLE user_preferences (
-    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
-    favorite_cuisines TEXT[] NOT NULL DEFAULT '{}',
-    dietary_preferences TEXT[] NOT NULL DEFAULT '{}',
-    max_budget_vnd INTEGER,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT ck_preferences_budget CHECK
-        (max_budget_vnd IS NULL OR max_budget_vnd BETWEEN 0 AND 10000000),
-    CONSTRAINT ck_preferences_cuisine_count CHECK (cardinality(favorite_cuisines) <= 20),
-    CONSTRAINT ck_preferences_diet_count CHECK (cardinality(dietary_preferences) <= 20)
-);
-```
+Hikari ban đầu: mỗi API replica 10 connection, worker 4; PostgreSQL max_connections 60, dành ít nhất 10 cho vận hành. Tính tổng mọi pool, không tính từng pool riêng. Đo thời gian chờ pool/SQL chậm; giới hạn idle-in-transaction và giữ giao dịch ngắn. Bật autovacuum; ANALYZE sau nhập khối; theo dõi dead tuple/bloat và chỉ mục queue. Không partition/shard/read replica khi chưa có bằng chứng. Test restore và thời hạn lưu đề xuất trong [runbook](../deployment-runbook.md) và [riêng tư](../data-and-privacy.md).
 
-Nội dung `V3__favorites.sql`:
+## Test lỗi và nghiệm thu
 
-```sql
-CREATE TABLE favorite_places (
-    id UUID PRIMARY KEY,
-    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-    provider VARCHAR(32) NOT NULL,
-    provider_place_id VARCHAR(255) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT ck_favorite_provider CHECK
-        (provider IN ('GOOGLE_PLACES', 'FOODRADAR_OWNED')),
-    CONSTRAINT ck_favorite_place_id CHECK (length(btrim(provider_place_id)) > 0),
-    CONSTRAINT uq_favorite_reference UNIQUE (user_id, provider, provider_place_id)
-);
-CREATE INDEX ix_favorite_user_created ON favorite_places(user_id, created_at DESC, id DESC);
-```
-
-Mảng tùy chọn được giới hạn độ dài từng phần tử, trim và uniqueness ở tầng application theo OpenAPI; DB chỉ kiểm tra số phần tử. Nếu cần truy vấn từng tùy chọn hoặc ràng buộc mạnh hơn, tạo bảng con qua migration mới. `favorite_places` lưu opaque ID, không lưu tên, rating, tọa độ, ảnh hoặc JSON Google. FK `RESTRICT` buộc use case xóa gọi các module theo thứ tự; tránh cascade âm thầm qua ranh giới sở hữu.
-
-## 5. Giao dịch và concurrency
-
-Mặc định `READ COMMITTED`. Các thao tác thay đổi dữ liệu của một người dùng (tạo/refresh/logout phiên, PUT preferences, thêm/xóa favorites, xóa tài khoản) khóa dòng `users` bằng `SELECT ... FOR UPDATE`, kiểm tra `status='ACTIVE'`, rồi mới sửa bảng thuộc module. Thứ tự khóa toàn hệ thống là **users → refresh_sessions → user_preferences/favorite_places**. Với đăng nhập, xác thực mật khẩu trước giao dịch; sau đó khóa user và xác minh lại trạng thái. Đọc bình thường không giữ khóa qua HTTP ngoài.
-
-Xoay vòng refresh: tra hash để biết `user_id` (chưa khóa), khóa `users`, khóa dòng token `FOR UPDATE`, kiểm tra chưa tiêu thụ/thu hồi/hết hạn, đánh dấu `consumed_at`, chèn generation tiếp theo, commit rồi trả cookie. Nếu token đã tiêu thụ, thu hồi mọi phiên cùng `(user_id, family_id)`, commit rồi trả 401. Hai refresh đồng thời dùng token cũ: một thành công, lời gọi còn lại bị coi là phát lại và vô hiệu hóa cả họ phiên; client phải đăng nhập lại. Unique `(family_id,generation)` và hash là lớp bảo vệ cuối. Không tự động retry lỗi unique/serialization như thể refresh thành công.
-
-Thêm favorite: khóa user trước, chèn trực tiếp; `uq_favorite_reference` quyết định khi đồng thời, SQLSTATE `23505` của constraint này ánh xạ 409, không dựa vào truy vấn trước insert. PUT preferences dùng upsert dưới khóa user để hai cập nhật cùng người dùng tuần tự; lần ghi cuối thắng theo thứ tự lấy khóa, không cam kết optimistic version cho API hiện tại.
-
-Xóa tài khoản: `profile.application.DeleteMyAccountUseCase` mở một `@Transactional`, khóa user, gọi `favorites.contract` xóa favorites, xóa preferences, gọi `identity.contract` thu hồi/xóa sessions rồi xóa user. Các lời gọi tham gia giao dịch hiện tại, không `REQUIRES_NEW`; chỉ trả 204 **sau commit**. Lỗi bất kỳ rollback toàn bộ. FK `RESTRICT` ngăn xóa user trước khi dọn xong. Bản sao lưu, audit kỹ thuật và thời gian giữ bản sao cần chính sách công khai ở Giai đoạn 1B trước release; 204 chỉ tuyên bố đã xóa trên DB chính.
-
-## 6. Nguồn sở hữu tương lai
-
-Phác thảo `V4__owned_places.sql` chỉ được duyệt khi có dataset hợp pháp. Không đặt một tệp `V4__...` trong thư mục Flyway tự quét trước khi quyết định bật nguồn:
-
-```sql
-CREATE EXTENSION IF NOT EXISTS postgis;
-CREATE TABLE owned_places (
-    id UUID PRIMARY KEY,
-    display_name VARCHAR(255) NOT NULL,
-    location GEOGRAPHY(Point, 4326) NOT NULL,
-    place_type VARCHAR(32) NOT NULL,
-    rating NUMERIC(2,1),
-    user_rating_count INTEGER,
-    open_now BOOLEAN,
-    open_status_checked_at TIMESTAMPTZ,
-    origin VARCHAR(64) NOT NULL,
-    license_reference VARCHAR(255) NOT NULL,
-    permitted_use VARCHAR(255) NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT ck_owned_rating CHECK (rating IS NULL OR rating BETWEEN 0 AND 5),
-    CONSTRAINT ck_owned_review_count CHECK (user_rating_count IS NULL OR user_rating_count >= 0),
-    CONSTRAINT ck_owned_origin CHECK (origin <> 'GOOGLE_PLACES')
-);
-CREATE INDEX ix_owned_location ON owned_places USING GIST(location);
-```
-
-`origin`, giấy phép và phạm vi sử dụng còn cần mô hình provenance chi tiết và review pháp lý; constraint trên chỉ là chốt kỹ thuật phụ, không chứng minh quyền sử dụng. Truy vấn `ST_DWithin(location, ST_SetSRID(ST_MakePoint(:longitude,:latitude),4326)::geography, :radiusMeters)` trong mét, `ST_Distance` cho ứng viên sở hữu; `ST_MakePoint` nhận kinh độ trước vĩ độ. Không nhập dữ liệu Google qua migration này. Feature flag `OWNED_DATA` tắt đến khi migration, provenance và kiểm thử release đều đạt. Synthetic fixture chỉ seed trong test profile, không qua Flyway production.
-
-## 7. Kiểm chứng
-
-- Flyway migrate DB trống và nâng cấp từ bản trước; chạy lại không sửa checksum.
-- Testcontainers xác nhận unique email/favorite/token, CHECK/FK, rollback xóa tài khoản và race refresh/favorite/delete.
-- Kiểm tra schema không có cột Google payload; xem query plan/index khi có workload thật.
-- Kiểm thử đồng thời phải xác nhận thứ tự khóa và không giữ giao dịch DB trong lúc gọi Google.
+T-DB-01 kiểm tra DDL/migration trên DB rỗng và nâng cấp, constraint, FK/quyền sở hữu, không có payload Google. T-AUTH-01/02 kiểm tra refresh/replay/logout/delete đồng thời và thu hồi đã commit sau 401; T-PREF-01/T-FAV-01/T-DELETE-01 xác nhận trạng thái PostgreSQL cuối bằng barrier, connection riêng và hook lỗi xác định. T-JOB-01..04 kiểm tra fencing/công bố; T-COST-01 kiểm tra cap đồng thời. Dùng PostGIS Testcontainers, không dùng H2 hay Mockito để chứng minh khóa. SQL này vẫn là thiết kế chưa chạy tới khi các test đó thực thi.

@@ -1,48 +1,69 @@
-# FoodRadar — LLD 09: Validation và contract lỗi API
+# LLD 09 — Hợp đồng API, lỗi và chuyển phiên bản
 
-> **Trạng thái:** Được chủ dự án chấp thuận · Giai đoạn 1E · [OpenAPI](../openapi.yaml) là nguồn chuẩn cho endpoint, payload và status. Bảng này cụ thể hóa mapping, không thêm endpoint.
+Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-015. Trách nhiệm: xác thực đầu vào/tuần tự hóa/ánh xạ lỗi ở tầng truyền tải. Controller ánh xạ DTO vào use case của module mình; không viết SQL nghiệp vụ hoặc gọi provider trong controller. [OpenAPI](../openapi.yaml) là nguồn chuẩn cho model/đầu vào/đầu ra; [v1 lưu trữ](../history/openapi-v1.yaml) là hợp đồng lịch sử.
 
-## 1. Phản hồi lỗi chung
+## Danh mục operation
 
-`{code,message,requestId,fieldErrors?}` theo schema `Error`; `requestId` là UUID được tạo/chuẩn hóa tại biên, trả trong lỗi và log tương quan. Không trả stack trace, SQL, token, key, raw payload Google, tọa độ chính xác. `fieldErrors` chỉ tên trường và thông báo an toàn. Tầng `api` ánh xạ typed failure; domain/application không trả `ResponseEntity` hoặc Google error body.
+| Operation | HTTP | Phân quyền | Giao dịch / tác dụng phụ | Retry/idempotency | Test |
+|---|---|---|---|---|---|
+| `register` | `POST /api/v1/auth/register` | Khách; kiểm tra bearer nếu gửi | Insert đăng ký; hash trước giao dịch | Email chuẩn hóa trùng 409; không retry mù | T-AUTH-01 |
+| `login` | `POST /api/v1/auth/login` | Khách; kiểm tra bearer nếu gửi | Khóa user rồi tạo family/token | Lặp request tạo phiên riêng; không tự retry | T-AUTH-01 |
+| `refreshSession` | `POST /api/v1/auth/refresh` | Refresh cookie + Origin/CSRF | Khóa user/family/token; commit kết quả replay có kiểu | Dùng một lần; không tự retry khi kết quả không chắc | T-AUTH-02 |
+| `logout` | `POST /api/v1/auth/logout` | Refresh cookie + Origin/CSRF | Commit thu hồi family; xóa cookie | Family hợp lệ đã thu hồi có thể 204; cookie sai 401 | T-AUTH-02 |
+| `getMe` | `GET /api/v1/users/me` | Bearer + tài nguyên của mình | Đọc identity có thẩm quyền | Đọc an toàn | T-SEC-01 |
+| `deleteMe` | `DELETE /api/v1/users/me` | Bearer + tài nguyên của mình | Giao dịch xóa điều phối các module sở hữu | 204 khi đã commit; gọi lại với auth bị thu hồi trả 401 | T-DELETE-01 |
+| `getPreferences` | `GET /api/v1/users/me/preferences` | Bearer + tài nguyên của mình | Đọc có phiên bản | Đọc an toàn | T-PREF-01 |
+| `putPreferences` | `PUT /api/v1/users/me/preferences` | Bearer + tài nguyên của mình | Khóa user, so If-Match rồi cập nhật | Đọc lại khi 412; mất phản hồi thì đối chiếu bằng GET | T-PREF-01 |
+| `searchPlaces` | `POST /api/v1/places/search` | Khách; kiểm tra bearer nếu gửi | Snapshot có giới hạn hoặc reserve chi phí trước cuộc gọi ngoài | POST truy vấn chỉ đọc trừ bộ đếm admission; retry có thể tốn phí | T-API-02 |
+| `getPlaceDetails` | `GET /api/v1/places/{provider}/{placeId}` | Khách; kiểm tra bearer nếu gửi | Đọc metadata/cache hoặc reserve chi phí riêng | Retry Google có thể tốn phí; server không tự retry | T-GOOGLE-01 |
+| `listFavorites` | `GET /api/v1/favorites` | Bearer + tài nguyên của mình | Projection keyset | Đọc an toàn; cursor hết hạn 24 giờ | T-FAV-01 |
+| `addFavorite` | `POST /api/v1/favorites` | Bearer + tài nguyên của mình | Khóa user/insert unique | Trùng 409, đối chiếu danh sách | T-FAV-01 |
+| `deleteFavorite` | `DELETE /api/v1/favorites/{favoriteId}` | Bearer + tài nguyên của mình | Khóa user/xóa theo chủ sở hữu | Lần đầu 204, không có 404 | T-FAV-01 |
+| `listCategories` | `GET /api/v1/categories` | Khách; kiểm tra bearer nếu gửi | Đọc taxonomy có phiên bản | Đọc an toàn | T-DATA-01 |
+| `createImportJob` | `POST /api/v1/import-jobs` | OPERATOR + quyền sở hữu creator/artifact | Giao dịch job + phiên bản staging | Idempotency-Key 30 ngày | T-JOB-01 |
+| `getImportJob` | `GET /api/v1/import-jobs/{jobId}` | OPERATOR + quyền sở hữu creator/artifact | Projection theo creator | Đọc an toàn; poll mỗi 2 giây | T-JOB-01 |
+| `retryImportJob` | `POST /api/v1/import-jobs/{jobId}/retry` | OPERATOR + quyền sở hữu creator/artifact | Khóa job/chuyển trạng thái | Lặp khi active trả 202 mà không reset | T-JOB-04 |
 
-## 2. Ma trận validation tìm kiếm
+Mỗi operation có `x-policy` trong OpenAPI: module sở hữu, giao dịch, retry, phân trang, thiết kế giới hạn và test ID. Chỉ favorites phân trang keyset; search top-K không có cursor; taxonomy≤200 và job xem từng ID không cần phân trang. Giới hạn, timeout và lỗi 503 được khai báo cho mọi operation; quy tắc từng scope ở [LLD Redis](13-redis-design.md).
 
-| Trường/tổ hợp | Kiểm tra | HTTP |
-|---|---|---|
-| JSON sai, trường lạ (`additionalProperties=false`), kiểu sai | Transport/schema | 400 `INVALID_SEARCH_REQUEST` |
-| `latitude` ngoài [-90,90], `longitude` ngoài [-180,180], `radiusMeters` không nguyên/ngoài [100,10000] | Transport/field | 400 `INVALID_SEARCH_REQUEST` |
-| `query` gốc >120 trước trim, `placeType` ngoài `restaurant/cafe/bakery`, enum source/ranking sai | Transport/field | 400 `INVALID_SEARCH_REQUEST` |
-| Google có query không trống + type tường minh | SourcePolicy | 422 `UNSUPPORTED_FILTER_FOR_SOURCE` |
-| Google gửi `minRating`/`minUserRatingCount` hoặc `openNow=true` | SourcePolicy | 422, 0 provider calls |
-| Google chọn mode khác `PROVIDER_ORDER`; Owned chọn `PROVIDER_ORDER` | SourcePolicy | 422 |
-| Owned query+type nhưng dataset thiếu trường được phép/index | SourcePolicy | 422 |
-| `OWNED_DATA` chưa bật, thiếu giấy phép/dataset | Feature/provenance gate | 503 `OWNED_SOURCE_UNAVAILABLE`, không fallback |
+## Phân loại lỗi và thứ tự kiểm tra
 
-`minRating` phải ở [1,5], `minUserRatingCount>=0`; malformed values 400 trước source-policy 422. `openNow=false` là hợp lệ với Google vì không áp dụng lọc. Query thiếu/null/trống sau trim chọn Nearby. Không coi source unavailable là kết quả 200 rỗng; 200 rỗng chỉ khi nguồn hoạt động và truy xuất không có ứng viên.
+1. Giới hạn độ dài body/path/query và giải mã trường theo allowlist; JSON/kiểu/khoảng/trường lạ sai trả 400. Từ chối số không hữu hạn và null tường minh khi schema cấm.
+2. Xác minh mọi credential được gửi; thiếu identity bắt buộc trả 401, identity hợp lệ nhưng sai role trả 403. Refresh/logout kiểm tra Origin/CSRF và trả 403 trước khi đổi token. Không tìm thấy tài nguyên thuộc người khác trả 404 để che quyền sở hữu.
+3. Kiểm tra khả năng nguồn trả 422 nếu trường đã biết không tương thích nguồn đã chọn; khác với transport sai 400. Union request OpenAPI mô tả kết hợp hợp lệ; mapper lỗi runtime phải giữ phân biệt này thay vì biến mọi lỗi union thành 400.
+4. Preferences thiếu precondition trả 428, khác phiên bản 412. Xung đột tài nguyên 409; quota/capacity theo bảng dưới. Mọi từ chối validation/nguồn xảy ra trước cuộc gọi trả phí.
 
-## 3. Mapping lỗi theo operation
+| HTTP | Mã và ý nghĩa |
+|---|---|
+| 400 | INVALID_SEARCH_REQUEST, INVALID_PASSWORD, PASSWORD_NOT_ALLOWED, INVALID_CONFIRMATION, INVALID_CURSOR; fieldErrors an toàn |
+| 401 | UNAUTHORIZED; bearer tùy chọn nhưng sai không được coi là khách |
+| 403 | FORBIDDEN / CSRF_VALIDATION_FAILED; người không phải operator bị từ chối |
+| 404 | NOT_FOUND; tài nguyên vắng hoặc thuộc người khác |
+| 409 | CONFLICT, IDEMPOTENCY_CONFLICT, DATASET_IMPORT_IN_PROGRESS, INVALID_JOB_TRANSITION |
+| 412 / 428 | PREFERENCE_VERSION_CONFLICT / PRECONDITION_REQUIRED |
+| 422 | UNSUPPORTED_FILTER_FOR_SOURCE, SEARCH_TOO_BROAD, FAVORITE_LIMIT_REACHED |
+| 429 | Chỉ CLIENT_RATE_LIMITED, Retry-After là giây nguyên ≥1 |
+| 502 | PROVIDER_BAD_GATEWAY, kể cả phản hồi provider thiếu trường bắt buộc |
+| 503 | OWNED_SOURCE_UNAVAILABLE, PROVIDER_DISABLED/CONFIGURATION_ERROR/QUOTA_EXHAUSTED/BUSY, LIMITER_UNAVAILABLE, SEARCH_CAPACITY_EXCEEDED, IMPORT_QUEUE_FULL, DATABASE_UNAVAILABLE |
+| 504 | PROVIDER_TIMEOUT sau deadline có giới hạn |
+| 500 | INTERNAL_ERROR cho lỗi bất ngờ, không lộ stack/SQL |
 
-| Tình huống | HTTP/code | Hành vi |
-|---|---|---|
-| Thiếu/sai access JWT, user/session bị thu hồi | 401 `UNAUTHORIZED` | Không lộ user tồn tại |
-| Refresh/logout thiếu hoặc sai Origin/CSRF | 403 `CSRF_VALIDATION_FAILED` | Theo OpenAPI auth operations |
-| Register email trùng; favorite trùng | 409 `CONFLICT` hoặc mã cụ thể ổn định | Constraint DB quyết định race |
-| Register password <15 hoặc >128 ký tự | 400 `INVALID_PASSWORD` | Validation trước khi tạo user |
-| Register password trong blocklist | 400 `PASSWORD_NOT_ALLOWED` | Thông báo hướng dẫn chọn password khác; không tiết lộ danh sách blocklist |
-| Login vượt rate limit | 429 `CLIENT_RATE_LIMITED` + `Retry-After` nếu có | Không phân biệt email có tồn tại hay không |
-| DELETE account confirmation sai | 400 `INVALID_CONFIRMATION` | Không bắt đầu cleanup |
-| DELETE account token/user không hợp lệ | 401 `UNAUTHORIZED` | Không trả 403/404 cho operation này |
-| Favorite ID không có/không thuộc user; Place Details không giải được | 404 `NOT_FOUND` | Không tiết lộ chủ sở hữu |
-| FoodRadar rate limit | 429 `CLIENT_RATE_LIMITED` + `Retry-After` nếu có | Không gọi Google |
-| Google quota/429 | 503 `PROVIDER_QUOTA_EXHAUSTED` | Không ánh xạ thành 429 client |
-| Google key/config/flag | 503 `PROVIDER_CONFIGURATION_ERROR` / `PROVIDER_DISABLED` | Không retry |
-| Google 5xx/response sai | 502 `PROVIDER_BAD_GATEWAY` | Không fake fallback |
-| Google timeout | 504 `PROVIDER_TIMEOUT` | Hủy/chấm dứt trong deadline |
-| Owned source unavailable | 503 `OWNED_SOURCE_UNAVAILABLE` | Không gọi Google/ranker |
+Body lỗi `{code,message,requestId,fieldErrors?,retryAfterSeconds?}`. Khi có Retry-After, giá trị trong body nếu có phải khớp. Tạo/kiểm tra UUID requestId mới ở ranh giới; không nhận ID tùy ý có thể chèn log. Search thành công rỗng 200 `[]` khác lỗi. Chỉ gửi cookie sau commit; xóa 204 chỉ khi DB chính đã xóa và commit; import 202 chỉ khi job đã commit. Schema phản hồi theo nguồn cấm trường dẫn xuất Google. Kiểm tra ngữ nghĩa còn bảo đảm score chỉ cho RELEVANCE, nguồn/provider nhất quán và bộ đếm đúng (không thể biểu đạt mọi quy tắc liên trường bằng OpenAPI 3.0).
 
-Lỗi DB không xác định → 500 chung với requestId, rollback transaction. Không công bố mã 500 như một lỗi nghiệp vụ mới. Ghi SQLSTATE và constraint name chỉ ở kênh log nội bộ đã che dữ liệu, không đưa ra client. Mọi 400/422 phải xảy ra trước paid provider call. Các chi tiết auth 401/403 và logout phụ thuộc OpenAPI, kiểm thử contract phải so danh sách response của từng operation để không thêm status ngoài đặc tả.
+## Trình tự, cấu hình và chuyển phiên bản
 
-## 4. Nghiệm thu
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as API mapper
+    participant U as Use case
+    C->>A: request có giới hạn
+    A->>A: schema / identity / chính sách nguồn
+    A->>U: command có kiểu
+    U-->>A: kết quả đã commit hoặc lỗi có kiểu
+    A-->>C: phản hồi OpenAPI và requestId
+```
 
-Kiểm bảng dữ liệu điều khiển cho từng dòng validation; assert status/code/body/requestId và outbound count. Test 401/403/404 không leak email/owner; Testcontainers cho 409, rollback; WireMock cho 502/503/504. Kiểm OpenAPI parser, operationId duy nhất và ví dụ lỗi khớp schema. Trạng thái thiết kế chưa phải kết quả kiểm thử đã chạy.
+Các khác biệt của bản thiết kế v1 hiện hành so với bản lưu: giữ nguyên prefix `/api/v1` nhưng bắt buộc `sourceMode`, dataset owned tường minh và enum SYNTHETIC; dùng union phản hồi Google/owned, bỏ placeholder confidence/score nullable; thêm bộ đếm completeness và phiên bản ranking/config; favorite chuyển từ mảng sang trang/cursor; ghi preferences cần If-Match và schema đọc/ghi riêng; làm rõ 204 xóa tài khoản; thêm endpoint import/category. Chưa có client/server v1 đã triển khai, nên không có migration API hoặc cookie đang chạy. Khi xây client lần đầu, dùng hợp đồng và cookie Path `/api/v1/auth` hiện hành. Bản lưu chỉ là tài liệu lịch sử.
+
+T-API-01 kiểm tra spec/ref/ví dụ và danh mục operation; T-API-02 kiểm tra schema HTTP cùng trường hợp sai ngữ nghĩa, gồm rò nguồn, 400 malformed khác 422 khả năng nguồn, bearer tùy chọn sai 401, ETag 412/428, xung đột retry 202. Kiểm tra tĩnh không chứng minh mapper Java. Đổi hợp đồng phải cập nhật SRS/LLD/test và xin phê duyệt chủ dự án nếu đổi phạm vi ADR.

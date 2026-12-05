@@ -1,9 +1,30 @@
-# FoodRadar – Architecture Decision Records (ADR)
+# FoodRadar – Hồ sơ quyết định kiến trúc (ADR)
 
-**Dự án:** FoodRadar – Location-Based Restaurant Discovery & Recommendation  
+**Dự án:** FoodRadar – Tìm kiếm và gợi ý quán ăn theo vị trí
 **Mục tiêu:** MVP cho CV Backend Java Intern, có hướng phát triển đồ án tốt nghiệp và sản phẩm thực tế  
-**Ngày khởi tạo:** 2026-11-04; chấp thuận 2026-11-20  
-**Trạng thái bộ ADR:** Tất cả 9 quyết định đã được chủ dự án phê duyệt.
+**Ngày khởi tạo:** 2026-11-04; ADR-001..009 chấp thuận 2026-11-20; ADR-010..015 chấp thuận 2026-12-04.
+**Trạng thái:** Chủ dự án đã chấp thuận bản thiết kế lại của v1 ngày 04-12-2026. ADR-001..009 giữ nguyên làm hồ sơ quyết định ban đầu, ADR-010..015 ghi các điều chỉnh áp dụng cho cùng v1 như bảng dưới. Chưa có ứng dụng v1 được triển khai; chấp thuận thiết kế không xác nhận phát hành.
+
+## Điều chỉnh thiết kế v1 đề xuất ngày 2026-12-01, chấp thuận ngày 2026-12-04
+
+| ADR | Đề xuất | Trạng thái |
+|---|---|---|
+| [010](0010-owned-catalog-and-geospatial-search.md) | Catalog có quyền, PostGIS, truy hồi đầy đủ | Accepted 2026-12-04 |
+| [011](0011-personalized-ranking.md) | Ranking owned, cá nhân hóa có kiểm soát | Accepted 2026-12-04 |
+| [012](0012-redis-rate-limits-and-cache.md) | Redis limiter và cache owned | Accepted 2026-12-04 |
+| [013](0013-durable-ingestion.md) | Ingestion PostgreSQL bền vững | Accepted 2026-12-04 |
+| [014](0014-performance-observability-and-deployment.md) | Benchmark, observability, vận hành | Accepted 2026-12-04 |
+| [015](0015-v1-contract-and-module-scope.md) | API v1, phạm vi module | Accepted 2026-12-04 |
+
+Các phần dưới ghi lại quyết định v1 ban đầu tại thời điểm chấp thuận; phát biểu “không dùng Redis trong MVP”, số operation và phạm vi bảng phản ánh bản thiết kế trước khi sửa, không phải một API đã triển khai. [OpenAPI v1 trước khi sửa](../history/openapi-v1.yaml) được lưu riêng; [OpenAPI v1 hiện hành](../openapi.yaml) là hợp đồng thiết kế đã chấp thuận.
+
+| Quyết định v1 ban đầu | Phạm vi điều chỉnh áp dụng từ 2026-12-04 |
+|---|---|
+| ADR-001/002/003/004/008 | Tiếp tục áp dụng; ADR-010/014/015 bổ sung ranh giới module, catalog và vận hành. Quyền sử dụng Google/dữ liệu vẫn cần xác minh riêng. |
+| ADR-005 | ADR-011 thay cơ sở điểm/confidence cho nguồn sở hữu; Strategy Pattern và quy tắc không chấm điểm Google vẫn áp dụng. |
+| ADR-006 | ADR-013 thay phần hoãn công việc nền bằng ingestion bền vững; tìm kiếm đồng bộ và không tự retry Google vẫn áp dụng. |
+| ADR-007 | Quyết định không dùng Redis trong MVP được ADR-012 thay trong bản thiết kế v1 hiện hành; cấm lưu cache nội dung Google vẫn áp dụng. |
+| ADR-009 | ADR-010 bổ sung truy hồi catalog thuộc nguồn sở hữu; quy tắc Nearby/Text của Google tiếp tục áp dụng. |
 
 ## Tại sao có ADR?
 
@@ -23,7 +44,7 @@ ADR ghi lại **lý do** quyết định kỹ thuật, không chỉ 'đã dùng 
 | [ADR-008](0008-rule-based-before-ai.md) | Rule-based trên owned data; AI parse sau MVP | MVP và giai đoạn sau | Accepted |
 | [ADR-009](0009-candidate-retrieval.md) | Chọn Nearby Search hoặc Text Search theo ý định | MVP | Accepted, có release gates |
 
-Tài liệu liên quan: [Sơ đồ kiến trúc](../architecture-overview.md) · [SRS dự thảo](../product-requirements.md) · [OpenAPI](../openapi.yaml) · [Dữ liệu và quyền riêng tư](../data-and-privacy.md) · [Kế hoạch đánh giá](../recommendation-evaluation.md).
+Tài liệu liên quan: [Sơ đồ kiến trúc](../architecture-overview.md) · [SRS hiện hành](../product-requirements.md) · [OpenAPI](../openapi.yaml) · [Dữ liệu và quyền riêng tư](../data-and-privacy.md) · [Kế hoạch đánh giá](../recommendation-evaluation.md).
 
 ## Quy trình xử lý trạng thái
 

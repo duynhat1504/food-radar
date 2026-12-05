@@ -1,68 +1,48 @@
-# FoodRadar — LLD 02: Discovery và Search Use Case
+# LLD 02 — Điều phối tìm kiếm
 
-> **Trạng thái:** Được chủ dự án chấp thuận · Giai đoạn 1C · Theo [OpenAPI](../openapi.yaml), [ADR-004](../adr/0004-google-places-provider.md), [ADR-009](../adr/0009-candidate-retrieval.md), [01-module-design.md](01-module-design.md).
+Trạng thái: **Accepted v1** ngày 04-12-2026, ADR-010/011/015. [OpenAPI](../openapi.yaml) là hợp đồng truyền tải; [HLD](../architecture-overview.md) có sơ đồ trình tự và hoạt động.
 
-## 1. Trách nhiệm và contract nội bộ
+## Trách nhiệm và đầu vào/đầu ra
 
-`discovery.api` nhận `POST /api/v1/places/search` và `GET /api/v1/places/{provider}/{placeId}`. `discovery.application.SearchPlacesUseCase` điều phối; `SourcePolicy` kiểm tính tương thích; `GoogleDiscoveryPort` và `OwnedPlaceSearchPort` nằm trong `discovery.application.port`. Adapter Google và owned ở `infrastructure`; chỉ nhánh owned gọi `recommendation.contract.OwnedPlaceRanker`. Không có lời gọi HTTP nội bộ giữa các module. `SearchCommand`/`SearchResult` là kiểu nội bộ, tách DTO OpenAPI và DTO nhà cung cấp.
+`SearchUseCase.execute(SearchCommand, OptionalPrincipal)->SearchPage` chịu trách nhiệm chọn luồng nguồn, kiểm tra điều kiện và dựng phản hồi. Thành phần nội bộ gồm SourcePolicy, IntentNormalizer, AdmissionService, GoogleDiscoveryPort, catalog.contract.CatalogReader và recommendation.contract.OwnedPlaceRanker. Model là record bất biến, không phải entity của nhà cung cấp/JPA. Search đồng bộ; ingestion có API riêng.
 
-```java
-// Chữ ký thiết kế; mỗi interface nằm trong tệp Java riêng khi triển khai.
-interface SearchPlacesUseCase { SearchResult execute(SearchCommand command); }
-interface GoogleDiscoveryPort {
-    GoogleSearchPage searchNearby(GoogleNearbyCriteria criteria);
-    GoogleSearchPage searchText(GoogleTextCriteria criteria);
-    GooglePlaceDetails fetchDetails(String providerPlaceId);
-}
-interface OwnedPlaceSearchPort {
-    List<VerifiedOwnedCandidate> findEligible(OwnedSearchCriteria criteria);
-}
+1. Giới hạn body≤16 KiB; kiểm tra schema/kiểu/trường không biết, tọa độ hữu hạn, bán kính 100..10000 và query≤120 ký tự Unicode trước khi trim. Null tường minh là sai; chuỗi rỗng coi như không có query.
+2. Nếu có Authorization thì kiểm tra; bearer sai trả 401 ngay cả ở route cho khách. Khách nghĩa là không gửi credential, không phải fallback khi credential sai. `personalize=true` cần phiên hợp lệ và RELEVANCE trên owned/synthetic.
+3. Kiểm tra khả năng của nguồn trước admission trả phí. Google từ chối dataset/category/budget/atTime/personalize, rating/count/openNow=true và kết hợp query với placeType tường minh. Google chấp nhận openNow=false như không lọc. Schema từ chối trường lạ bằng 400; kết hợp các trường đã biết nhưng không tương thích trả 422.
+4. Kiểm tra feature gate của mode/dataset, giới hạn caller; chỉ kiểm tra ngân sách Google trong nhánh Google.
+5. Query rỗng trên Google gọi Nearby, mặc định restaurant, xếp theo DISTANCE phía provider, tối đa 20 kết quả. Query có nội dung dùng Text với location bias. Một lần thử search, không fan-out/retry/phân trang; giữ thứ tự và ghi công. Không lọc vị trí, tính đặc trưng/điểm/lý do ở cục bộ.
+6. Owned/synthetic đọc snapshot dataset đang hoạt động và được cấp quyền; chuẩn hóa văn bản; truy hồi projection đủ điều kiện chính xác (cap+1). Mọi điều kiện cứng áp dụng trước ngưỡng. Quá 5.000 trả 422 SEARCH_TOO_BROAD, không có kết quả một phần. Preferences tùy chọn đọc qua contract profile, không lấy từ Google.
+7. Xếp hạng mọi ứng viên đủ điều kiện và lấy `limit`≤50. Dựng metadata, giải thích, phiên bản và metric thời gian với nhãn hữu hạn.
+
+## Dữ liệu, thuật toán và độ phức tạp
+
+Discovery không lưu kết quả tìm kiếm. Union schema theo nguồn ngăn trộn trường Google và owned. Phản hồi owned thành công có datasetVersion, evaluatedAt, scoreVersion, configurationVersion, preferenceVersion nếu dùng, candidatePoolComplete=true, isExhaustive=false và cờ synthetic. `candidateCount` của Google là số ứng viên provider trả, không phải độ bao phủ.
+
+Đầu vào O(độ dài query); xử lý owned trong ứng dụng O(M×F+M log K), bộ nhớ O(M×F+K), với M≤5.000 và số đặc trưng F cố định. Truy vấn DB vẫn có thể quét quá M nên cần timeout/backpressure. Không tự nhận truy vấn không gian/văn bản SQL có độ phức tạp O(log N). Ánh xạ tối đa 20 đối tượng Google O(20), thời gian chủ yếu do I/O mạng có deadline.
+
+## Trình tự, giao dịch và tranh chấp
+
+```mermaid
+sequenceDiagram
+    participant API as API
+    participant S as SearchUseCase
+    participant C as CatalogReader
+    participant R as Ranker
+    API->>S: command đã xác thực và principal tùy chọn
+    S->>S: kiểm tra khả năng / giới hạn / cờ
+    S->>C: truy vấn snapshot có ngưỡng
+    C-->>S: ứng viên bất biến + phiên bản hoạt động
+    S->>R: xếp hạng sau khi giao dịch DB kết thúc
+    R-->>S: top-K ổn định và lý do đã biết
+    S-->>API: phản hồi hoặc lỗi có kiểu
 ```
 
-## 2. Ánh xạ và thứ tự xử lý
+Giao dịch đọc catalog là REPEATABLE READ có deadline để chọn nguồn/phiên bản/hàng nhất quán; xếp hạng trong ứng dụng và HTTP Google nằm ngoài giao dịch. Preferences/config là các snapshot độc lập được ghi phiên bản trong phản hồi, không hứa snapshot phân tán. Chụp đồng hồ một lần. `atTime` công khai chỉ cho trong khoảng now±7 ngày và cần lịch giờ bao phủ; demo dùng đồng hồ tiêm vào để tái lập.
 
-```text
-JSON -> kiểm tra schema/trường/kiểu/giá trị (400)
-     -> kiểm độ dài query gốc, rồi trim; xác lập sourceMode mặc định GOOGLE_DISCOVERY
-     -> xác lập rankingMode mặc định: Google PROVIDER_ORDER, Owned RELEVANCE
-     -> SourcePolicy kiểm tổ hợp (422, không gọi provider)
-     -> rate limit/budget/feature gate (429 hoặc 503)
-     -> GOOGLE_DISCOVERY: Nearby hoặc Text, tối đa 1 search call
-        OWNED_DATA: dữ liệu đã duyệt -> strict radius/hard filters -> ranker
-     -> SearchResponse và metadata trung thực
-```
+## Chi tiết và lỗi
 
-Giữ phân biệt giữa *trường không gửi* và *trường gửi có giá trị*. `query` gốc dài quá 120 ký tự → 400 theo OpenAPI; `query` thiếu/null/trống sau trim → Nearby; query không trống → Text. `placeType` gửi tường minh cùng query Google → 422, kể cả giá trị `restaurant`. Google Nearby thiếu type dùng `restaurant`. `openNow=false` không kích hoạt lọc; `openNow=true` Google → 422. `minRating` ngoài [1,5] → 400; ngưỡng hợp lệ được gửi ở Google → 422. `minUserRatingCount=0` hợp lệ về kiểu nhưng Google vẫn trả 422. Không tự làm tròn ngưỡng rating hoặc âm thầm bỏ trường.
+Google Details là một lần thử do người dùng chủ động mở, thuộc nhóm chi phí riêng; danh sách yêu thích không tự lấy Details hàng loạt. ID owned ánh xạ tới dataset nguồn và phiên bản hoạt động; địa điểm vắng/không còn hoạt động trả 404, nguồn bị rút/không sẵn sàng trả 503. Cache theo [LLD Redis](13-redis-design.md). Chi tiết synthetic không có ở môi trường PUBLIC. Search thành công nhưng rỗng trả 200 `[]`; nguồn không sẵn sàng không được giả thành rỗng. Lỗi gồm 400/401/422/429/502/503/504; 500 chung chỉ cho lỗi bất ngờ.
 
-## 3. Ma trận chính sách
+## Cấu hình, test và nghiệm thu
 
-| Đầu vào | Google Discovery | Owned Data |
-|---|---|---|
-| Vĩ/kinh độ ngoài [-90,90]/[-180,180], radius ngoài [100,10000], query >120, trường lạ | 400 trước mọi gọi ngoài | 400 |
-| Query trống; type thiếu | Nearby, type `restaurant` | Tìm trong dữ liệu sở hữu được lập chỉ mục |
-| Query không trống | Text với location bias | Chỉ tìm trường tên/loại/menu có quyền sử dụng và được lập chỉ mục |
-| Query + type tường minh | 422 | Chỉ cho phép nếu trường type có nguồn gốc và index hợp lệ; nếu không 422 |
-| `minRating`, `minUserRatingCount`, `openNow=true` | 422 | Bộ lọc cứng; trường thiếu/không xác minh → loại |
-| `PROVIDER_ORDER` | Hợp lệ và mặc định | 422 |
-| `RELEVANCE`, `DISTANCE`, `RATING` | 422 | Hợp lệ khi nguồn đã bật |
-| Nguồn chưa bật/thiếu dữ liệu hợp pháp | Google flag tắt → 503 `PROVIDER_DISABLED` | 503 `OWNED_SOURCE_UNAVAILABLE`, không fallback |
-
-Khi nguồn owned đã bật nhưng không có ứng viên phù hợp, trả 200 với `results: []`. Không hiển thị fixture synthetic như quán thật. Bất kỳ tổ hợp không hỗ trợ nào phải được từ chối trước khi tính phí Google.
-
-## 4. Nhánh Google
-
-Query trống gọi Nearby `locationRestriction.circle`, `includedTypes`, `rankPreference=DISTANCE`, `maxResultCount<=20`. Query có giá trị gọi Text `textQuery`, `locationBias.circle`, `pageSize<=20`. Chỉ một trong hai; không phân trang, fan-out hay tự retry. Bảo toàn thứ tự Google, chỉ ánh xạ dữ liệu hiển thị và ghi nguồn; không tính `distanceMeters`, `foodRadarScore`, `reasons`, không hậu lọc tọa độ. Text có thể trả ngoài vòng tròn và có thể bỏ qua bias nếu query chứa địa danh. Chi tiết adapter ở [03-google-places-adapter.md](03-google-places-adapter.md).
-
-Metadata: `GOOGLE_NEARBY` + `PROVIDER_CIRCLE_RESTRICTION` + `isRadiusStrict=true` chỉ nói về ràng buộc của nhà cung cấp; `GOOGLE_TEXT` + `PROVIDER_BIAS_ONLY` + `isRadiusStrict=false`; cả hai `isExhaustive=false`, `rankingMode=PROVIDER_ORDER`, `scoreVersion=null`. `candidateCount` là số ứng viên nhận được, không phải mọi quán trong vùng. `coverageNotice` và `providerAttribution` phải rõ trong response/UI.
-
-## 5. Nhánh Owned
-
-Trước truy xuất, xác minh feature gate, provenance và bộ dữ liệu được cấp phép; nếu thiếu → 503. `OwnedPlaceSearchPort` chỉ trả `VerifiedOwnedCandidate`, trong bán kính nghiêm ngặt của tập đã index; dữ liệu thiếu ở bộ lọc cứng bị loại. Chỉ sau đó gọi `OwnedPlaceRanker` với mode hợp lệ. `retrievalMode=OWNED_POSTGIS`, `radiusPolicy=FOODRADAR_ENFORCED`, `isRadiusStrict=true`, `isExhaustive=false` trong MVP để không ngụ ý bao phủ cả thành phố. `candidateCount` là số ứng viên sở hữu qua retrieval/hard filters trước sắp xếp; `coverageNotice` nêu phạm vi dataset. Chiến lược chi tiết ở [04-recommendation-module.md](04-recommendation-module.md).
-
-## 6. Chi tiết địa điểm
-
-`GET /places/{provider}/{placeId}` kiểm provider enum và ID opaque 1–255; không diễn giải Google ID. Với Google, chỉ gọi Details trên thao tác người dùng; 404 nếu ID không giải được, lỗi upstream theo [09-api-error-contracts.md](09-api-error-contracts.md). Với `FOODRADAR_OWNED`, chỉ đọc dataset đã bật và được phép; nguồn tắt → 503, ID không có trong tập → 404. Favorites chỉ chứa tham chiếu; không lấy hàng loạt Details khi liệt kê.
-
-## 7. Nghiệm thu
-
-Test 400/422/429/503 trước outbound; blank/trim query; mặc định theo source; Google một lời gọi kể cả 5xx; order/metadata/attribution; Owned không nhận Google DTO; không có ứng viên trả mảng rỗng; guest Search/Details không gọi identity. Dùng stub cho adapter và Testcontainers cho owned sau khi nguồn hợp pháp được bật; chưa khẳng định có implementation.
+Giới hạn mặc định 20, owned tối đa 50, Google tối đa 20, ngưỡng ứng viên 5.000, timeout search DB 750 ms, deadline toàn request 4 giây. Đây là cấu hình ban đầu có ngưỡng, phiên bản và test. T-API-01/02, T-GEO-01..03, T-GOOGLE-01, T-RANK-01 phải kiểm tra số lần gọi adapter thật, bán kính/điều kiện cứng chính xác, tập ứng viên đầy đủ, union theo nguồn, hành vi 401 khi auth tùy chọn, rỗng so với bị tắt, che dữ liệu và thứ tự xác định. Chưa tuyên bố có runtime tới khi test Java HTTP/PostGIS được chạy.

@@ -1,34 +1,58 @@
-# FoodRadar – Bộ tài liệu thiết kế hiện hành (MVP Backend Java)
+# FoodRadar
 
-**Bản tài liệu:** rà soát 2026-11-12. Bộ tài liệu gồm 9 ADR, SRS v1, OpenAPI v1 và tài liệu thiết kế/kiểm chứng đi kèm.
+Hệ thống tìm địa điểm ăn uống theo vị trí và gợi ý có giải thích, sử dụng dữ liệu do dự án sở hữu hoặc được cấp quyền sử dụng độc lập.
 
-## Đọc theo thứ tự
+**Trạng thái:** Chủ dự án chấp thuận bản thiết kế lại của v1 ngày 04-12-2026. V1 chưa có ứng dụng Spring Boot, kết quả kiểm thử khi chạy ứng dụng hoặc benchmark. ADR-001–009 là hồ sơ quyết định ban đầu; các điều chỉnh cho cùng v1 được ghi trong [danh mục ADR](docs/adr/README.md). Xem [đánh giá kiến trúc](docs/architecture-assessment.md) và [báo cáo thay đổi](docs/change-report.md).
 
-1. [SRS v1 – yêu cầu MVP](docs/product-requirements.md)
-2. [ADR 001–009 (danh mục)](docs/adr/README.md), đặc biệt [ADR-004](docs/adr/0004-google-places-provider.md), [ADR-005](docs/adr/0005-recommendation-strategy.md), [ADR-009](docs/adr/0009-candidate-retrieval.md)
-3. [High-Level Architecture](docs/architecture-overview.md)
-4. [OpenAPI v1](docs/openapi.yaml)
-5. [Data & Privacy](docs/data-and-privacy.md)
-6. [Recommendation Evaluation Plan](docs/recommendation-evaluation.md)
-7. [Google Places setup, cost and quotas](docs/google-places-setup-and-cost.md)
-8. [Phase 0 validation](docs/phase0-validation.md) và [Remaining release gates](docs/release-readiness.md)
+## Chức năng trong thiết kế đã chấp thuận
 
-## Trạng thái tài liệu và triển khai
+- Tìm kiếm trong bộ dữ liệu được chọn theo bán kính chính xác, tên/danh mục tiếng Việt, giá và giờ mở cửa đã được xác minh.
+- Xếp hạng theo khoảng cách, điểm đánh giá đã điều chỉnh hoặc mức độ phù hợp có giải thích; có thể sử dụng tùy chọn đã lưu.
+- Nhập bộ dữ liệu hợp pháp bằng job PostgreSQL bền vững, có thể tiếp tục sau lỗi.
+- Giới hạn yêu cầu trên nhiều instance bằng Redis và cache chi tiết địa điểm nội bộ theo phiên bản.
+- Tích hợp Google riêng, có điều kiện; giữ thứ tự và thông tin ghi công do nhà cung cấp yêu cầu.
 
-- **Tài liệu thiết kế:** Chủ dự án đã phê duyệt toàn bộ 9 ADR ngày 2026-11-20. [Danh mục ADR](docs/adr/README.md) ghi phạm vi và giới hạn của từng quyết định.
-- **Đã kiểm tra offline:** OpenAPI/schema và các quy tắc chính bằng kiểm thử synthetic. Kiểm tra này không thay thế integration test của ứng dụng Spring Boot.
-- **Chưa hoàn tất:** Google Places live smoke, cấu hình billing/quota trên Google Cloud, xác nhận licensing/use case, UI attribution, privacy/terms, load test thực tế và production release. Không có key hoặc dữ liệu thực trong gói.
-- **Phân tách chính:** `GOOGLE_DISCOVERY` giữ thứ tự từ Google, không tự tính score hoặc hậu lọc khoảng cách. `OWNED_DATA` chạy strict radius và recommendation trên dữ liệu do FoodRadar sở hữu/có giấy phép. AI parser tiếng Việt được đề xuất cho sau MVP, cần ADR/API contract riêng trước khi bật.
-
-## Cách kiểm tra
-
-Tại thư mục `FoodRadar/` sau khi giải nén:
-
-```bash
-python -m pip install pyyaml
-python -m unittest discover -s tests -p 'validate_contract.py' -v
+```mermaid
+flowchart LR
+    Client[Ứng dụng khách] --> API[Spring Boot modular monolith]
+    API --> DB[(PostgreSQL / PostGIS)]
+    API --> Redis[(Redis: giới hạn và cache)]
+    API --> Google[Google Places: có điều kiện]
+    Worker[Worker nhập liệu: cùng artifact] --> DB
+    API --> Metrics[Micrometer / Prometheus / Grafana]
 ```
 
-Trên Windows PowerShell, script `scripts/google-places-smoke.ps1` chỉ chạy khi đã có Google Cloud project, key được hạn chế, billing/quota và sự chấp thuận phát sinh phí. Đọc [hướng dẫn](docs/google-places-setup-and-cost.md) trước. Không commit API key.
+Stack ứng viên: Java 25 LTS, Spring Boot 4, MVC/Security/Data JPA, SQL trực tiếp, Flyway, PostGIS, Redis, Modulith/ArchUnit, Testcontainers, WireMock và k6. Khả năng tương thích chính xác phải được kiểm chứng bằng bước khởi tạo tối thiểu nêu trong [đánh giá công nghệ](docs/technology-and-source-review.md).
 
-**Lưu ý:** Các quyết định thiết kế đã được phê duyệt, nhưng kiểm chứng bên ngoài và phần mềm triển khai vẫn chưa hoàn tất.
+## Kiểm tra tài liệu
+
+Chưa có lệnh khởi chạy ứng dụng. Với Python 3.12 trở lên:
+
+```sh
+python -m venv .validation-deps/venv
+# Kích hoạt môi trường này trong shell, sau đó:
+python -m pip install -r requirements-docs.txt
+python -m unittest discover -s tests -p 'validate_*.py' -v
+python scripts/document_manifest.py --check
+```
+
+## Tài liệu kỹ thuật
+
+| Tài liệu | Nội dung |
+|---|---|
+| [Yêu cầu](docs/product-requirements.md) | Phạm vi, vai trò và tiêu chí nghiệm thu có thể đo |
+| [Kiến trúc](docs/architecture-overview.md) / [danh mục ADR](docs/adr/README.md) | Ranh giới module, phương án và trạng thái phê duyệt |
+| [OpenAPI v1 hiện hành](docs/openapi.yaml) / [danh mục LLD](docs/lld/README.md) | HTTP, SQL, giao dịch, Redis và worker |
+| [Chiến lược nguồn dữ liệu](docs/data-source-strategy.md) | Quyền sử dụng, xuất xứ và giới hạn dữ liệu giả lập |
+| [Lộ trình](docs/implementation-roadmap.md) | Task, phụ thuộc, công sức và các kịch bản hoàn thành |
+| [Kế hoạch benchmark](docs/performance-benchmark-plan.md) / [đánh giá gợi ý](docs/recommendation-evaluation.md) | Phép đo dự kiến; chưa có kết quả thực nghiệm |
+| [Các tình huống kỹ thuật](docs/performance-case-studies.md) | Câu chuyện phỏng vấn chờ bằng chứng triển khai |
+| [Mức sẵn sàng portfolio](docs/portfolio-readiness.md) / [cổng phát hành](docs/release-readiness.md) | Bằng chứng cần có trước khi đưa ra tuyên bố |
+
+## Demo, kiểm thử và giới hạn hiện tại
+
+**Chưa triển khai demo chạy thật.** Bằng chứng kiểm tra tĩnh có trong [Phase 0](docs/phase0-validation.md); chúng không chứng minh tính bảo mật, độ đúng giao dịch hay hiệu năng. **Chưa đo benchmark.**
+
+Bộ dữ liệu giả lập giúp phát triển mà không cần thông tin xác thực thật, nhưng không chứng minh độ bao phủ, độ mới hoặc mức phù hợp với người dùng của địa điểm thực. Nội dung Google không được đưa vào thuật toán xếp hạng riêng hay cache trong cơ sở dữ liệu/Redis. Quyền dùng dữ liệu công khai, ghi công, quyền riêng tư, kiểm soát chi phí và khôi phục là các cổng độc lập.
+
+Mục tiêu là bằng chứng năng lực backend Cấp 2; vận hành Cấp 3 là giai đoạn riêng. Không áp đặt hạn 31-12. Các tệp Word cũ được giữ làm tư liệu tham khảo; [lộ trình](docs/implementation-roadmap.md) là kế hoạch đã chấp thuận.
