@@ -1,5 +1,5 @@
 {
-  "package": "FoodRadar v1 design: accepted 2026-12-04 baseline; 2026-12-06 amendments pending; no runtime claim",
+  "package": "FoodRadar v1 design: accepted 2026-12-04 baseline and 2026-12-06 amendments; no runtime claim",
   "revision": "2026-12-06",
   "adr_status": {
     "0001-0009": "Accepted historical baseline",
@@ -14,138 +14,228 @@
     },
     {
       "path": "README.md",
-      "size_bytes": 4831,
-      "sha256": "7ea547bc7c39056d3907954efbc06470797504986f8cddf9aef76ac5f2357cc4"
+      "size_bytes": 5339,
+      "sha256": "a8388948536490e8856cc27c366655fa2e1fd501cfd2b9fa631b09fb5e0e6a43"
     },
     {
-      "path": "docs/adr/0001-modular-monolith.md",
+      "path": "docs/architecture/adr/0001-modular-monolith.md",
       "size_bytes": 8325,
       "sha256": "b3120b5b3a6c04d11694cdf6b1c2db6e3875e11a1065209eb61e24ac9428a179"
     },
     {
-      "path": "docs/adr/0002-layered-and-ports-adapters.md",
+      "path": "docs/architecture/adr/0002-layered-and-ports-adapters.md",
       "size_bytes": 6681,
       "sha256": "f215ea1654aaa8f8d6e94ad20eada6755d8d63ef01c3cce55aa8c7fbbb699798"
     },
     {
-      "path": "docs/adr/0003-postgresql-primary-database.md",
+      "path": "docs/architecture/adr/0003-postgresql-primary-database.md",
       "size_bytes": 7827,
       "sha256": "13b8b06c551224bb6ffcfed4ba99deaa11e27e13a0405fb29b5d99803e775ba2"
     },
     {
-      "path": "docs/adr/0004-google-places-provider.md",
+      "path": "docs/architecture/adr/0004-google-places-provider.md",
       "size_bytes": 9324,
       "sha256": "4ad26805d6c700616dab4cce6685a1867222d4385b4d4722f88e3348b6b6c0ea"
     },
     {
-      "path": "docs/adr/0005-recommendation-strategy.md",
-      "size_bytes": 7371,
-      "sha256": "750e2547643b27a6b62b7410e11b09dc5d34c35fe84fe198d1c4558323d94c4f"
+      "path": "docs/architecture/adr/0005-recommendation-strategy.md",
+      "size_bytes": 7482,
+      "sha256": "9272dd4b35c369c5cf65d5988c59824f4c3fb30b770fbba323c5925657b83a58"
     },
     {
-      "path": "docs/adr/0006-sync-and-async-processing.md",
+      "path": "docs/architecture/adr/0006-sync-and-async-processing.md",
       "size_bytes": 7609,
       "sha256": "8d65901f9bdd75651abd042488765808d414da8d945f70f90b162b1bb8969d2f"
     },
     {
-      "path": "docs/adr/0007-redis-caching.md",
+      "path": "docs/architecture/adr/0007-redis-caching.md",
       "size_bytes": 7296,
       "sha256": "810bf019b31722addd04ce36281006b6e84b364c52825b46f907ffd1af869afc"
     },
     {
-      "path": "docs/adr/0008-rule-based-before-ai.md",
-      "size_bytes": 10071,
-      "sha256": "b67f641582d556c52b6b0b15201f6064a34266753d0e50afe56eadd309c54a41"
+      "path": "docs/architecture/adr/0008-rule-based-before-ai.md",
+      "size_bytes": 10207,
+      "sha256": "dcb99c222ebc8c24b1e07253b5a35703c3abefb1305dd86a61c05197b051d3ce"
     },
     {
-      "path": "docs/adr/0009-candidate-retrieval.md",
-      "size_bytes": 6821,
-      "sha256": "5176c53601bad167f56c04044ac3392d73690cad082fb91d8d5711803f24536f"
+      "path": "docs/architecture/adr/0009-candidate-retrieval.md",
+      "size_bytes": 6900,
+      "sha256": "a16f407f96000b2095dd90f928e9c71e7e0133737f1f63f46dcb6e9c89efc5f6"
     },
     {
-      "path": "docs/adr/0010-owned-catalog-and-geospatial-search.md",
-      "size_bytes": 4549,
-      "sha256": "ef231c410a13efc28d8548a416e4c89ab8f0881a9778a3a484f1dcb85022ae8e"
+      "path": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+      "size_bytes": 4557,
+      "sha256": "341cd708267758d28b80512b3db28101d322f7a3d1098b4efdf45acded17b20a"
     },
     {
-      "path": "docs/adr/0011-personalized-ranking.md",
-      "size_bytes": 4148,
-      "sha256": "c4c85ed88ae788e5e0194506f985a102d651a007be7c4e4b47a1fa6b06bb8329"
+      "path": "docs/architecture/adr/0011-personalized-ranking.md",
+      "size_bytes": 4163,
+      "sha256": "e3d6d2b5b2483bb98f9c37be5a6a09dd2ec3eb4c45e33b3b272cd03d5e6eca64"
     },
     {
-      "path": "docs/adr/0012-redis-rate-limits-and-cache.md",
+      "path": "docs/architecture/adr/0012-redis-rate-limits-and-cache.md",
       "size_bytes": 4566,
       "sha256": "663d11c8305759d9ffbaf861096093388effabd8f05ae25e523b66a26802fb9d"
     },
     {
-      "path": "docs/adr/0013-durable-ingestion.md",
-      "size_bytes": 5678,
-      "sha256": "0bcacfdf49023b6aa1fe05d117bb052ec534bd81bf64477f2db8bff182d6869a"
+      "path": "docs/architecture/adr/0013-durable-ingestion.md",
+      "size_bytes": 5686,
+      "sha256": "26a8413dcd3ad56e2b5adff4b080bdcf553ae5f581a15bbb2890a4ef7f4b487a"
     },
     {
-      "path": "docs/adr/0014-performance-observability-and-deployment.md",
-      "size_bytes": 3529,
-      "sha256": "56420b5e600082a60835113fce5ef2bf305494a115cbd0b8968a4a0e1c0c6d49"
+      "path": "docs/architecture/adr/0014-performance-observability-and-deployment.md",
+      "size_bytes": 3601,
+      "sha256": "e2942d9238ae0765670b15d8cb93cf502048006cfba7f5acafea70a2391cf3a9"
     },
     {
-      "path": "docs/adr/0015-v1-contract-and-module-scope.md",
-      "size_bytes": 4267,
-      "sha256": "1499bb856f38d3c96860e9bbea6cc9f31af113e9204b83bf2532c35e0849a30f"
+      "path": "docs/architecture/adr/0015-v1-contract-and-module-scope.md",
+      "size_bytes": 4288,
+      "sha256": "6e2387ea9b0805a0829381994ee01e89a05d43cd515a8aebd91073b1f591d685"
     },
     {
-      "path": "docs/adr/README.md",
-      "size_bytes": 13028,
-      "sha256": "26565ae54c38f98a7ed31df8563f2bd33d1ae33950787f1684b120ec98f56ac2"
+      "path": "docs/architecture/adr/README.md",
+      "size_bytes": 13154,
+      "sha256": "2ba00ace6fb624714c502b98c80a1cb92b50397517417b8ddd3eddb5c404796d"
     },
     {
-      "path": "docs/architecture-assessment.md",
-      "size_bytes": 9054,
-      "sha256": "fcc7aae14838a63a93177b49d62db9bb1cb6a045605820164206fae6a5263c10"
+      "path": "docs/architecture/architecture-overview.md",
+      "size_bytes": 7806,
+      "sha256": "eba75d9f5a3ff58b0063548ff551d8cee4d341c8a7d885a8c7d1b3cb4975cffe"
     },
     {
-      "path": "docs/architecture-overview.md",
-      "size_bytes": 7792,
-      "sha256": "367f03e1e6375aa41eb9867aadfadafd43fc63df041fd15554ac702803e29232"
-    },
-    {
-      "path": "docs/change-report.md",
-      "size_bytes": 8521,
-      "sha256": "1ebbbdb134f993718d3eb943d635252e20991edcc0bd5f02d6525736166f286f"
-    },
-    {
-      "path": "docs/data-and-privacy.md",
-      "size_bytes": 13567,
-      "sha256": "13ea163bae4884942dac0e8b4455d27369fb54b70cce19ac0d043a55499c8884"
-    },
-    {
-      "path": "docs/data-source-strategy.md",
-      "size_bytes": 8924,
-      "sha256": "96f03216aefc0c750feac81acc04508eca34be5cb1644324362297949b016c03"
-    },
-    {
-      "path": "docs/deployment-runbook.md",
-      "size_bytes": 9264,
-      "sha256": "e6edd25753fe85d6ad3be8c24658491747c1a6b22408c41fe9b051a8b81f821c"
-    },
-    {
-      "path": "docs/design/schema.sql",
+      "path": "docs/architecture/design/schema.sql",
       "size_bytes": 12173,
       "sha256": "5c7162537ddfbd1c19a19e24a2243eedaa2622e7a8495fdd2eb257330a1cda23"
     },
     {
-      "path": "docs/engineering-risk-register.md",
-      "size_bytes": 6537,
-      "sha256": "1011266253698e4aef933f31b7027d6b2e85378885b1cc2d019ba37dc2648108"
+      "path": "docs/architecture/final-design-review.md",
+      "size_bytes": 13096,
+      "sha256": "8fd3f3f1f4fd969465cc6d767204d2c3096c71652830ae082fea281c9ab2cb3d"
     },
     {
-      "path": "docs/final-design-review.md",
-      "size_bytes": 12495,
-      "sha256": "38fbfe311c789a6a89cfd2f25945ce8c94db3da0414a72aada3d2daccc566eda"
+      "path": "docs/architecture/lld/01-module-design.md",
+      "size_bytes": 5504,
+      "sha256": "2839878b5b1c6eda3e39cf14499434b6b9c31d284a02f1c1895e15d5ce186866"
     },
     {
-      "path": "docs/google-places-setup-and-cost.md",
-      "size_bytes": 4968,
-      "sha256": "24024d5900b2e16f604927a5074922cfbaa8e2af00a66ffd1611032cbeed4f22"
+      "path": "docs/architecture/lld/02-discovery-module.md",
+      "size_bytes": 7151,
+      "sha256": "06089a28e24bcea0b2da3e7b50b137326cac76d1c84e8aa879bf489ffd4d4aca"
+    },
+    {
+      "path": "docs/architecture/lld/03-google-places-adapter.md",
+      "size_bytes": 4692,
+      "sha256": "bc3d4e547c9ce827b6c5ff23a380e46f648f06f02431953a8e5540b389104976"
+    },
+    {
+      "path": "docs/architecture/lld/04-recommendation-module.md",
+      "size_bytes": 9179,
+      "sha256": "4d3b578357f80031bde124897bbf6d930ccd5179dc63336f94ad9c62622a853a"
+    },
+    {
+      "path": "docs/architecture/lld/05-identity-security.md",
+      "size_bytes": 7125,
+      "sha256": "00b165f8f868a6c12ad05bb8c8c4474471da1f8aa098d3fb8561054be1a186b7"
+    },
+    {
+      "path": "docs/architecture/lld/06-profile-module.md",
+      "size_bytes": 4021,
+      "sha256": "4f0bba839ea4c4de2d505cbd9aa7152c85f9dd9bb24ee78de0c57c01b7f94d6d"
+    },
+    {
+      "path": "docs/architecture/lld/07-favorites-module.md",
+      "size_bytes": 3222,
+      "sha256": "8ce2e623f19e20522d77e051c5974a98b423855a21c44f509ba9bccbddbfa39d"
+    },
+    {
+      "path": "docs/architecture/lld/08-database-design.md",
+      "size_bytes": 17213,
+      "sha256": "82c63ff4bfcdbf273c1cd4f3ec5498f69d6ee3647483665363ebeec722c5c83f"
+    },
+    {
+      "path": "docs/architecture/lld/09-api-error-contracts.md",
+      "size_bytes": 10736,
+      "sha256": "60b55440b10745753aac51e71a28097c75b3544b6a6c11234cb1bede98e035b6"
+    },
+    {
+      "path": "docs/architecture/lld/10-reliability-observability.md",
+      "size_bytes": 4102,
+      "sha256": "8416878f9af271e0af96d608c7210f6c2df40d4db7b29112449ea993d1a6795d"
+    },
+    {
+      "path": "docs/architecture/lld/11-testing-strategy.md",
+      "size_bytes": 12155,
+      "sha256": "d452346005d434da2cb0e40540e4350dde6ff5af5ed82aaccaabe3d32b3c7f06"
+    },
+    {
+      "path": "docs/architecture/lld/12-catalog-geospatial.md",
+      "size_bytes": 9284,
+      "sha256": "908d2572edcaaa820744e7f17f82379046702d7917e8dea84b5be2dc2475f1d0"
+    },
+    {
+      "path": "docs/architecture/lld/13-redis-design.md",
+      "size_bytes": 10394,
+      "sha256": "c480b692eb43f20e39e6260f7aee1532c1833e6d1502e716eefe23b78fc5fac8"
+    },
+    {
+      "path": "docs/architecture/lld/14-ingestion-jobs.md",
+      "size_bytes": 15010,
+      "sha256": "e39d0c9f2588ad8afaa4cdba3f66ff8d1cbe2278d9d1bcbf3e9ef857b53a5bf5"
+    },
+    {
+      "path": "docs/architecture/lld/README.md",
+      "size_bytes": 5199,
+      "sha256": "ca50182e2f31246b1c0c5bac799361436f74fd484aff18df4372c29ed389f0a3"
+    },
+    {
+      "path": "docs/data/data-and-privacy.md",
+      "size_bytes": 13613,
+      "sha256": "9f4ee187386ef8df015fed888e59ba691158d4f826e2db7fd514e2e4ec2e33aa"
+    },
+    {
+      "path": "docs/data/data-source-strategy.md",
+      "size_bytes": 8979,
+      "sha256": "64d3d9bff021ab4c803fb6fb619cc1831c3daa9d669a5102d3ee40748afa65ee"
+    },
+    {
+      "path": "docs/engineering/engineering-risk-register.md",
+      "size_bytes": 6592,
+      "sha256": "81a8b322e5f901696337e22426e9d88e93e560d7bed47f923ba61e07ff5c9aa3"
+    },
+    {
+      "path": "docs/engineering/performance-benchmark-plan.md",
+      "size_bytes": 11099,
+      "sha256": "b9c80b149b1c1b10559f4fa4daa35372dacf61a1b975494b91e48d1479004fd5"
+    },
+    {
+      "path": "docs/engineering/performance-case-studies.md",
+      "size_bytes": 3951,
+      "sha256": "4d5b4bcdbda23c3b8d3243bc36d69d078b00b5e408b34776e0127f9e6e5c3e9c"
+    },
+    {
+      "path": "docs/engineering/recommendation-evaluation.md",
+      "size_bytes": 7802,
+      "sha256": "839e0c6e30ca1d0687a652e4d3fe4065851606f2b7e65b03975e9f066c85251b"
+    },
+    {
+      "path": "docs/engineering/security-threat-model.md",
+      "size_bytes": 4743,
+      "sha256": "ad2594be92944ff0033e383988b32f055f1a6c2c390cb2a1abf67f23c00d96de"
+    },
+    {
+      "path": "docs/engineering/technology-and-source-review.md",
+      "size_bytes": 8171,
+      "sha256": "5aa26341d33cba2b032b88d2d374c7ae0ec0dc66cae1cf9d5fa4fb7037c12223"
+    },
+    {
+      "path": "docs/history/architecture-assessment.md",
+      "size_bytes": 9138,
+      "sha256": "5339b241d882329b73c8dc30cc2edbe246c736895c7fe5459b431949bc93446b"
+    },
+    {
+      "path": "docs/history/change-report.md",
+      "size_bytes": 8875,
+      "sha256": "a863317a9e2d389bd86251b10d5c33a05b66327d52b907cc5c96d70655a4f44a"
     },
     {
       "path": "docs/history/openapi-v1.yaml",
@@ -153,149 +243,59 @@
       "sha256": "b161cf5b8a3c71ea49caa4088576a137b28bf8a6653932b7973915d5649c7042"
     },
     {
-      "path": "docs/implementation-roadmap.md",
-      "size_bytes": 52015,
-      "sha256": "f4bc99e8020efbb89c2329d83bb700ab8a908eacd0099620d857f8edfb168690"
+      "path": "docs/openapi.yaml",
+      "size_bytes": 65226,
+      "sha256": "1117585baae0a9d92b163607a3bd2c5c134c01dd515961a12358def5377a1bc8"
     },
     {
-      "path": "docs/lld/01-module-design.md",
-      "size_bytes": 5504,
-      "sha256": "2839878b5b1c6eda3e39cf14499434b6b9c31d284a02f1c1895e15d5ce186866"
+      "path": "docs/operations/deployment-runbook.md",
+      "size_bytes": 9313,
+      "sha256": "bc47b645c14d58c3d3e9b7d878e892fcad7441f0035bc03b7e36a451422a2c65"
     },
     {
-      "path": "docs/lld/02-discovery-module.md",
-      "size_bytes": 7148,
-      "sha256": "d54fc4523da6db9cbf4b175736dfb0b31c6ad590fb86d3192ba5ff7b7584f2c7"
+      "path": "docs/operations/google-places-setup-and-cost.md",
+      "size_bytes": 4987,
+      "sha256": "a704e92ffd72ab0b482244153407cd23e266131143c3cff5e9685c3bd7da6ec8"
     },
     {
-      "path": "docs/lld/03-google-places-adapter.md",
-      "size_bytes": 4663,
-      "sha256": "63ca9b30d193780f17b73e61a6ca2c33ae0e7de5b6f2e47b9c6b5e249a8c8eb3"
-    },
-    {
-      "path": "docs/lld/04-recommendation-module.md",
-      "size_bytes": 9164,
-      "sha256": "70c8f969aa71b05a20d0a3f62bc4625009d8d85fecb32ab56b7f5299266e0dbd"
-    },
-    {
-      "path": "docs/lld/05-identity-security.md",
-      "size_bytes": 7122,
-      "sha256": "a81f3459ce4cd54b22e9f60dc77f6b70771f419136cac5f6f3ad8d0adaebb4d2"
-    },
-    {
-      "path": "docs/lld/06-profile-module.md",
-      "size_bytes": 3981,
-      "sha256": "5f7dff3f21c59ea6cdbff3b170a19be1188d43ccc5ca7a37be5a88aa9ab65389"
-    },
-    {
-      "path": "docs/lld/07-favorites-module.md",
-      "size_bytes": 3222,
-      "sha256": "8ce2e623f19e20522d77e051c5974a98b423855a21c44f509ba9bccbddbfa39d"
-    },
-    {
-      "path": "docs/lld/08-database-design.md",
-      "size_bytes": 17149,
-      "sha256": "2d1d063b7ed88ce8da3e810f7f3524c86d60f208d396546a0fdaedbc0e14e59a"
-    },
-    {
-      "path": "docs/lld/09-api-error-contracts.md",
-      "size_bytes": 10700,
-      "sha256": "2074c22ac0dce8770e27a305ccb52476b443ad373545b86f756f08eea5c7ae15"
-    },
-    {
-      "path": "docs/lld/10-reliability-observability.md",
-      "size_bytes": 4073,
-      "sha256": "55d64f9d4c4b029bcfbc11b96d156089623d736788379afcb91c9c00f7d7ddc5"
-    },
-    {
-      "path": "docs/lld/11-testing-strategy.md",
-      "size_bytes": 12110,
-      "sha256": "4f1cbb5f37edb0884d33e05801b72e05ae9b2ad9037c0bfd084b9b85ef7765ba"
-    },
-    {
-      "path": "docs/lld/12-catalog-geospatial.md",
-      "size_bytes": 9231,
-      "sha256": "68270ab5c7140fd863881e2585310b3ab34e438693f87922ddbb6b6292b38131"
-    },
-    {
-      "path": "docs/lld/13-redis-design.md",
-      "size_bytes": 10334,
-      "sha256": "0630553ca4c35c43cd043c126172dc4dd699d95f9c1af8bbe7cd6565b2089487"
-    },
-    {
-      "path": "docs/lld/14-ingestion-jobs.md",
-      "size_bytes": 15002,
-      "sha256": "66ae258dcb3e5222a463db3509d672105ebd2a515ec7a19b4e89b1c9e6970487"
-    },
-    {
-      "path": "docs/lld/README.md",
-      "size_bytes": 5150,
-      "sha256": "c8924dded4fbb012591e1e88fd6d53531bd836d6aa48082f573b5e6446ce0e4b"
-    },
-    {
-      "path": "docs/observability-plan.md",
+      "path": "docs/operations/observability-plan.md",
       "size_bytes": 5759,
       "sha256": "7d052e17c42b31daef2cb435c6190cda192afd2d0b15b1104a8a2bf740e7486f"
     },
     {
-      "path": "docs/openapi.yaml",
-      "size_bytes": 64967,
-      "sha256": "665ba7a6ad0cd3c0ab5870693c79c6c65d693d122dbd8bb71facb5d7cb3ff26c"
+      "path": "docs/operations/phase0-validation.md",
+      "size_bytes": 4547,
+      "sha256": "a07b727631e410d4bb9c4f36cb655ae9373b10b1818a18c83babebdf343891df"
     },
     {
-      "path": "docs/performance-benchmark-plan.md",
-      "size_bytes": 11025,
-      "sha256": "dea8f2653048301ab4060406296a0640db76f425f872f782ef8b351064862e3e"
+      "path": "docs/operations/release-readiness.md",
+      "size_bytes": 6727,
+      "sha256": "f37065c082c65e79b0a543d6e9b78f186d2a25b60abb07f6204143ccbd237508"
     },
     {
-      "path": "docs/performance-case-studies.md",
-      "size_bytes": 3951,
-      "sha256": "4d5b4bcdbda23c3b8d3243bc36d69d078b00b5e408b34776e0127f9e6e5c3e9c"
+      "path": "docs/planning/implementation-roadmap.md",
+      "size_bytes": 52024,
+      "sha256": "13685d62c757b7078432bfeb63db81afb110e14eddf06ada38e55b8a5934fc59"
     },
     {
-      "path": "docs/phase0-validation.md",
-      "size_bytes": 4490,
-      "sha256": "1310647995ad3e40b055f592b554d174e3781c1cf74ebdc90b6603e87c50e9de"
+      "path": "docs/planning/portfolio-readiness.md",
+      "size_bytes": 5650,
+      "sha256": "d364ff80bb6599c228777f7cd54bbb63d7a4692f61ceb17041d7399a4db51b04"
     },
     {
-      "path": "docs/portfolio-readiness.md",
-      "size_bytes": 5580,
-      "sha256": "199c7337dd7c25cc53ecb2288151fa0baef08c4b4d05e09a586e7553aaadc9ee"
+      "path": "docs/requirements/product-requirements.md",
+      "size_bytes": 11421,
+      "sha256": "c2168224a052aa500b6a8c9e072825dcdd838a046e0c734a2cfc3ec405bbf4d1"
     },
     {
-      "path": "docs/product-requirements.md",
-      "size_bytes": 11328,
-      "sha256": "ae979fb797654ef7094e5daba64310a76a3d1a6ebbc91b5f52dd5c3ecb1af98a"
+      "path": "docs/requirements/requirements-traceability-matrix.md",
+      "size_bytes": 8009,
+      "sha256": "f32615c3346185d25335d2d8e4cead9eef1473736b67893a7bf94b93ce5d9630"
     },
     {
-      "path": "docs/recommendation-evaluation.md",
-      "size_bytes": 7802,
-      "sha256": "839e0c6e30ca1d0687a652e4d3fe4065851606f2b7e65b03975e9f066c85251b"
-    },
-    {
-      "path": "docs/release-readiness.md",
-      "size_bytes": 6622,
-      "sha256": "6d55d8b8ca8120d9ed3a8fdab9861cf57e75c579e6d492dce5b6778817185a3f"
-    },
-    {
-      "path": "docs/requirements-traceability-matrix.md",
-      "size_bytes": 7177,
-      "sha256": "5abfacd416ed41f70233987f3f1bafc323bc5902c31e53c8acb1963cb130566c"
-    },
-    {
-      "path": "docs/requirements-traceability.json",
-      "size_bytes": 11625,
-      "sha256": "633086ef0f2ac07df7c301bd3ce9b183d706bcef365f1804305044ae5c571b52"
-    },
-    {
-      "path": "docs/security-threat-model.md",
-      "size_bytes": 4743,
-      "sha256": "ad2594be92944ff0033e383988b32f055f1a6c2c390cb2a1abf67f23c00d96de"
-    },
-    {
-      "path": "docs/technology-and-source-review.md",
-      "size_bytes": 8171,
-      "sha256": "5aa26341d33cba2b032b88d2d374c7ae0ec0dc66cae1cf9d5fa4fb7037c12223"
+      "path": "docs/requirements/requirements-traceability.json",
+      "size_bytes": 12825,
+      "sha256": "14dc0e92dbe1eb1f0e8d41d0a95dce636db708cd9b5d082d0f8ac9302be00cf5"
     },
     {
       "path": "requirements-docs.txt",
@@ -304,8 +304,8 @@
     },
     {
       "path": "scripts/document_manifest.py",
-      "size_bytes": 2099,
-      "sha256": "15ddafa7b248f217eb6ca8c8e1e7a35b90fd742b5d7fc4c5cd6a0ca2bf545731"
+      "size_bytes": 2094,
+      "sha256": "bde04cebb9a15e6589f5da8f0d535f3ff56a2fd3f31ac5aca2a950a66b0b8828"
     },
     {
       "path": "scripts/google-places-smoke.ps1",
@@ -314,8 +314,8 @@
     },
     {
       "path": "tests/validate_contract.py",
-      "size_bytes": 12057,
-      "sha256": "75700b39a720d0ec9148370f0b5ac3b0355feec5af6ab47e7dec4e81527875cd"
+      "size_bytes": 12170,
+      "sha256": "d1196ac2eaa029f8a6296f17c9eeb9d57ebc8687fbb2060abf0b867608e9f8a0"
     }
   ]
 }

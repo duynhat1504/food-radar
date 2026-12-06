@@ -11,11 +11,11 @@ from openapi_spec_validator import validate_spec
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text(encoding="utf-8"))
-TRACE = json.loads((ROOT / "docs/requirements-traceability.json").read_text(encoding="utf-8"))
-SCHEMA = (ROOT / "docs/design/schema.sql").read_text(encoding="utf-8")
-TESTS = (ROOT / "docs/lld/11-testing-strategy.md").read_text(encoding="utf-8")
-ROADMAP = (ROOT / "docs/implementation-roadmap.md").read_text(encoding="utf-8")
-SRS = (ROOT / "docs/product-requirements.md").read_text(encoding="utf-8")
+TRACE = json.loads((ROOT / "docs/requirements/requirements-traceability.json").read_text(encoding="utf-8"))
+SCHEMA = (ROOT / "docs/architecture/design/schema.sql").read_text(encoding="utf-8")
+TESTS = (ROOT / "docs/architecture/lld/11-testing-strategy.md").read_text(encoding="utf-8")
+ROADMAP = (ROOT / "docs/planning/implementation-roadmap.md").read_text(encoding="utf-8")
+SRS = (ROOT / "docs/requirements/product-requirements.md").read_text(encoding="utf-8")
 
 
 class AcceptedDesignChecks(unittest.TestCase):
@@ -170,22 +170,22 @@ class AcceptedDesignChecks(unittest.TestCase):
         self.assertTrue(fits(error["schema"], error["example"]))
 
     def test_decision_status_and_schema_invariants(self):
-        adr_files = sorted((ROOT / "docs/adr").glob("[0-9][0-9][0-9][0-9]-*.md"))
+        adr_files = sorted((ROOT / "docs/architecture/adr").glob("[0-9][0-9][0-9][0-9]-*.md"))
         adr_numbers = [int(p.name[:4]) for p in adr_files]
         self.assertEqual(adr_numbers, list(range(1, 16)))
         for number in range(10, 16):
-            path = next((ROOT / "docs/adr").glob(f"{number:04d}-*.md"))
+            path = next((ROOT / "docs/architecture/adr").glob(f"{number:04d}-*.md"))
             self.assertIn("Trạng thái: **Accepted**", path.read_text(encoding="utf-8"))
         for table in ("deletion_receipts", "provider_budgets", "import_jobs",
                       "dataset_versions", "owned_places"):
             self.assertIn(f"CREATE TABLE {table}", SCHEMA)
-        self.assertIn("SKIP LOCKED", (ROOT / "docs/lld/14-ingestion-jobs.md").read_text(encoding="utf-8"))
+        self.assertIn("SKIP LOCKED", (ROOT / "docs/architecture/lld/14-ingestion-jobs.md").read_text(encoding="utf-8"))
         self.assertIn("taxonomy_version varchar(40) NOT NULL", SCHEMA)
         self.assertIn("retired_at timestamptz", SCHEMA)
         self.assertIn("file_deleted_at timestamptz", SCHEMA)
 
     def test_review_trace_and_manifest(self):
-        review = (ROOT / "docs/final-design-review.md").read_text(encoding="utf-8")
+        review = (ROOT / "docs/architecture/final-design-review.md").read_text(encoding="utf-8")
         issue_ids = {f"P0-{n:02d}" for n in range(1, 6)} | {f"P1-{n:02d}" for n in range(1, 10)}
         self.assertEqual(set(re.findall(r"^\| (P[01]-\d\d) \|", review, re.M)), issue_ids)
         for row in TRACE:

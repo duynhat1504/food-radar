@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: FoodRadar API
   version: 1.0.0
-  description: "Bản thiết kế lại của hợp đồng v1, lập ngày 2026-12-01 và được chủ dự án chấp thuận ngày 2026-12-04 (ADR-010..015). V1 chưa có API hay client đã triển khai. Bản thiết kế v1 trước khi sửa được lưu trong docs/history/openapi-v1.yaml. Chọn nguồn tường minh, kết quả theo nguồn, tùy chọn có phiên bản, danh sách yêu thích phân trang keyset và công việc nhập liệu bền vững của operator. Không xếp hạng/lưu cache nội dung Google. Xem docs/lld/09-api-error-contracts.md về ngữ nghĩa operation."
+  description: "Bản thiết kế lại của hợp đồng v1, lập ngày 2026-12-01 và được chủ dự án chấp thuận ngày 2026-12-04 (ADR-010..015). V1 chưa có API hay client đã triển khai. Bản thiết kế v1 trước khi sửa được lưu trong docs/history/openapi-v1.yaml. Chọn nguồn tường minh, kết quả theo nguồn, tùy chọn có phiên bản, danh sách yêu thích phân trang keyset và công việc nhập liệu bền vững của operator. Không xếp hạng/lưu cache nội dung Google. Xem docs/architecture/lld/09-api-error-contracts.md về ngữ nghĩa operation."
 servers:
 - url: http://localhost:8081
   description: "Phát triển cục bộ; URL công khai được cấu hình khi triển khai."
@@ -52,7 +52,7 @@ paths:
         transaction: register insert; hash before transaction
         retry: Duplicate normalized email409; no blind retry
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-AUTH-01
         sideEffects: register insert; hash before transaction
   /api/v1/auth/login:
@@ -104,7 +104,7 @@ paths:
         transaction: user lock then family/token creation
         retry: Repetition creates a separate session; do not auto retry
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-AUTH-01
         sideEffects: user lock then family/token creation
   /api/v1/auth/refresh:
@@ -167,7 +167,7 @@ paths:
         transaction: user/family/token locks; typed replay commit
         retry: Single-use; no automatic retry after uncertain outcome
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-AUTH-02
         sideEffects: user/family/token locks; typed replay commit
   /api/v1/auth/logout:
@@ -216,7 +216,7 @@ paths:
         transaction: family revoke commit; clear cookies
         retry: Revoked valid family may return204; invalid cookie401
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-AUTH-02
         sideEffects: family revoke commit; clear cookies
   /api/v1/users/me:
@@ -247,7 +247,7 @@ paths:
         transaction: authoritative identity read
         retry: Safe read
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-SEC-01
         sideEffects: authoritative identity read
     delete:
@@ -282,7 +282,7 @@ paths:
         transaction: coordinated owner deletion transaction
         retry: 204 committed; repeat with revoked auth401
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-DELETE-01
         sideEffects: coordinated owner deletion transaction
   /api/v1/users/me/preferences:
@@ -319,7 +319,7 @@ paths:
         transaction: versioned read
         retry: Safe read
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-PREF-01
         sideEffects: versioned read
     put:
@@ -376,7 +376,7 @@ paths:
         transaction: user lock and If-Match compare/update
         retry: Reread on412; lost response reconcile GET
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-PREF-01
         sideEffects: user lock and If-Match compare/update
   /api/v1/places/search:
@@ -488,7 +488,7 @@ paths:
         transaction: bounded snapshot or cost reserve before external call
         retry: POST query read-only except admission counters; each retry can cost
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-API-02
         sideEffects: bounded snapshot or cost reserve before external call
   /api/v1/places/{provider}/{placeId}:
@@ -532,7 +532,7 @@ paths:
         transaction: metadata read/cache or separate cost reservation
         retry: Each Google retry can cost; no server auto retry
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-GOOGLE-01
         sideEffects: metadata read/cache or separate cost reservation
   /api/v1/favorites:
@@ -581,7 +581,7 @@ paths:
         transaction: keyset projection
         retry: Safe read; cursor expires24h
         pagination: keyset
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-FAV-01
         sideEffects: keyset projection
     post:
@@ -629,7 +629,7 @@ paths:
         transaction: user lock/unique insert
         retry: Duplicate409, reconcile list
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-FAV-01
         sideEffects: user lock/unique insert
   /api/v1/favorites/{favoriteId}:
@@ -668,7 +668,7 @@ paths:
         transaction: user lock/owner-filtered delete
         retry: First204, absent404
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-FAV-01
         sideEffects: user lock/owner-filtered delete
   /api/v1/categories:
@@ -697,7 +697,7 @@ paths:
         transaction: versioned taxonomy read
         retry: Safe read
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-DATA-01
         sideEffects: versioned taxonomy read
   /api/v1/import-jobs:
@@ -766,7 +766,7 @@ paths:
         transaction: job+staging version transaction
         retry: Idempotency-Key30d
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-JOB-01
         sideEffects: job+staging version transaction
   /api/v1/import-jobs/{jobId}:
@@ -812,7 +812,7 @@ paths:
         transaction: creator-scoped projection
         retry: Safe read, poll2s
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-JOB-01
         sideEffects: creator-scoped projection
   /api/v1/import-jobs/{jobId}/retry:
@@ -871,7 +871,7 @@ paths:
         transaction: job lock/state transition
         retry: Repeated active transition202 without reset
         pagination: none
-        rateLimit: docs/lld/13-redis-design.md
+        rateLimit: docs/architecture/lld/13-redis-design.md
         testCase: T-JOB-04
         sideEffects: job lock/state transition
 components:
@@ -1523,7 +1523,7 @@ components:
           type: string
         taxonomyVersion:
           type: string
-          description: "Seed taxonomy bất biến dùng cho snapshot và ranking; thay đổi hợp đồng chờ chủ dự án duyệt."
+          description: "Seed taxonomy bất biến dùng cho snapshot và ranking; thay đổi hợp đồng đã được chủ dự án duyệt ngày 06-12-2026."
         normalizationVersion:
           type: string
         evaluatedAt:

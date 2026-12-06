@@ -1,0 +1,454 @@
+[
+  {
+    "requirement": "FR-SOURCE-01",
+    "adr": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/02-discovery-module.md",
+    "operations": [
+      "searchPlaces"
+    ],
+    "tables": [
+      "data_sources",
+      "datasets"
+    ],
+    "task": "P4.08",
+    "test": "T-API-02",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P1-01",
+      "P1-03"
+    ]
+  },
+  {
+    "requirement": "FR-GEO-01",
+    "adr": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/12-catalog-geospatial.md",
+    "operations": [
+      "searchPlaces"
+    ],
+    "tables": [
+      "owned_places"
+    ],
+    "task": "P4.01",
+    "test": "T-GEO-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "FR-TEXT-01",
+    "adr": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/12-catalog-geospatial.md",
+    "operations": [
+      "searchPlaces"
+    ],
+    "tables": [
+      "owned_places",
+      "food_categories"
+    ],
+    "task": "P4.03",
+    "test": "T-GEO-02",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "FR-FILTER-01",
+    "adr": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/12-catalog-geospatial.md",
+    "operations": [
+      "searchPlaces"
+    ],
+    "tables": [
+      "owned_places",
+      "place_opening_hours",
+      "place_opening_exceptions"
+    ],
+    "task": "P4.07",
+    "test": "T-GEO-02",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P1-03"
+    ]
+  },
+  {
+    "requirement": "FR-RANK-01",
+    "adr": "docs/architecture/adr/0011-personalized-ranking.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/04-recommendation-module.md",
+    "operations": [
+      "searchPlaces"
+    ],
+    "tables": [
+      "owned_places"
+    ],
+    "task": "P5.03",
+    "test": "T-RANK-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-03",
+      "P1-03"
+    ]
+  },
+  {
+    "requirement": "FR-PERSONAL-01",
+    "adr": "docs/architecture/adr/0011-personalized-ranking.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/04-recommendation-module.md",
+    "operations": [
+      "searchPlaces"
+    ],
+    "tables": [
+      "user_preferences"
+    ],
+    "task": "P5.04",
+    "test": "T-RANK-02",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "FR-CATALOG-01",
+    "adr": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/12-catalog-geospatial.md",
+    "operations": [
+      "listCategories",
+      "getPlaceDetails"
+    ],
+    "tables": [
+      "data_sources",
+      "datasets",
+      "dataset_versions",
+      "food_categories"
+    ],
+    "task": "P3.02",
+    "test": "T-DATA-02",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-03",
+      "P0-04"
+    ]
+  },
+  {
+    "requirement": "FR-IMPORT-01",
+    "adr": "docs/architecture/adr/0013-durable-ingestion.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/14-ingestion-jobs.md",
+    "operations": [
+      "createImportJob",
+      "getImportJob"
+    ],
+    "tables": [
+      "import_jobs",
+      "import_artifacts"
+    ],
+    "task": "P3.03",
+    "test": "T-JOB-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-02",
+      "P0-04"
+    ]
+  },
+  {
+    "requirement": "FR-JOB-01",
+    "adr": "docs/architecture/adr/0013-durable-ingestion.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/14-ingestion-jobs.md",
+    "operations": [
+      "retryImportJob"
+    ],
+    "tables": [
+      "import_jobs",
+      "dataset_versions"
+    ],
+    "task": "P3.08",
+    "test": "T-JOB-03",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-02",
+      "P0-04"
+    ]
+  },
+  {
+    "requirement": "FR-GOOGLE-01",
+    "adr": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/03-google-places-adapter.md",
+    "operations": [
+      "searchPlaces",
+      "getPlaceDetails"
+    ],
+    "tables": [
+      "provider_budgets"
+    ],
+    "task": "P7.01",
+    "test": "T-GOOGLE-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "FR-AUTH-01",
+    "adr": "docs/architecture/adr/0015-v1-contract-and-module-scope.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/05-identity-security.md",
+    "operations": [
+      "register",
+      "login",
+      "refreshSession",
+      "logout"
+    ],
+    "tables": [
+      "users",
+      "session_families",
+      "refresh_sessions"
+    ],
+    "task": "P2.06",
+    "test": "T-AUTH-02",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "FR-PREF-01",
+    "adr": "docs/architecture/adr/0015-v1-contract-and-module-scope.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/06-profile-module.md",
+    "operations": [
+      "getMe",
+      "getPreferences",
+      "putPreferences"
+    ],
+    "tables": [
+      "users",
+      "user_preferences"
+    ],
+    "task": "P2.08",
+    "test": "T-PREF-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-03"
+    ]
+  },
+  {
+    "requirement": "FR-FAV-01",
+    "adr": "docs/architecture/adr/0015-v1-contract-and-module-scope.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/07-favorites-module.md",
+    "operations": [
+      "listFavorites",
+      "addFavorite",
+      "deleteFavorite"
+    ],
+    "tables": [
+      "favorite_places"
+    ],
+    "task": "P2.10",
+    "test": "T-FAV-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "FR-DELETE-01",
+    "adr": "docs/architecture/adr/0015-v1-contract-and-module-scope.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/06-profile-module.md",
+    "operations": [
+      "deleteMe"
+    ],
+    "tables": [
+      "users",
+      "session_families",
+      "refresh_sessions",
+      "user_preferences",
+      "favorite_places"
+    ],
+    "task": "P2.11",
+    "test": "T-DELETE-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-ARCH-01",
+    "adr": "docs/architecture/adr/0015-v1-contract-and-module-scope.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/01-module-design.md",
+    "operations": [
+      "all"
+    ],
+    "tables": [
+      "all"
+    ],
+    "task": "P1.07",
+    "test": "T-ARCH-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-05"
+    ]
+  },
+  {
+    "requirement": "NFR-SEC-01",
+    "adr": "docs/architecture/adr/0015-v1-contract-and-module-scope.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/05-identity-security.md",
+    "operations": [
+      "all"
+    ],
+    "tables": [
+      "users",
+      "session_families"
+    ],
+    "task": "P2.12",
+    "test": "T-SEC-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-REDIS-01",
+    "adr": "docs/architecture/adr/0012-redis-rate-limits-and-cache.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/13-redis-design.md",
+    "operations": [
+      "all"
+    ],
+    "tables": [
+      "datasets",
+      "owned_places"
+    ],
+    "task": "P6.06",
+    "test": "T-REDIS-02",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-COST-01",
+    "adr": "docs/architecture/adr/0012-redis-rate-limits-and-cache.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/13-redis-design.md",
+    "operations": [
+      "searchPlaces",
+      "getPlaceDetails"
+    ],
+    "tables": [
+      "provider_budgets"
+    ],
+    "task": "P6.03",
+    "test": "T-COST-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-RELIABLE-01",
+    "adr": "docs/architecture/adr/0014-performance-observability-and-deployment.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/10-reliability-observability.md",
+    "operations": [
+      "all"
+    ],
+    "tables": [
+      "all"
+    ],
+    "task": "P7.05",
+    "test": "T-RELIABLE-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-PERF-01",
+    "adr": "docs/architecture/adr/0014-performance-observability-and-deployment.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/10-reliability-observability.md",
+    "operations": [
+      "all"
+    ],
+    "tables": [
+      "owned_places",
+      "import_jobs"
+    ],
+    "task": "P10.10",
+    "test": "T-PERF-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P1-02"
+    ]
+  },
+  {
+    "requirement": "NFR-EVAL-01",
+    "adr": "docs/architecture/adr/0011-personalized-ranking.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/04-recommendation-module.md",
+    "operations": [
+      "searchPlaces"
+    ],
+    "tables": [
+      "owned_places"
+    ],
+    "task": "P5.07",
+    "test": "T-EVAL-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-OBS-01",
+    "adr": "docs/architecture/adr/0014-performance-observability-and-deployment.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/10-reliability-observability.md",
+    "operations": [
+      "all"
+    ],
+    "tables": [
+      "all"
+    ],
+    "task": "P9.05",
+    "test": "T-OBS-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-OPS-01",
+    "adr": "docs/architecture/adr/0014-performance-observability-and-deployment.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/10-reliability-observability.md",
+    "operations": [
+      "all"
+    ],
+    "tables": [
+      "all"
+    ],
+    "task": "P11.03",
+    "test": "T-OPS-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md"
+  },
+  {
+    "requirement": "NFR-DATA-01",
+    "adr": "docs/architecture/adr/0010-owned-catalog-and-geospatial-search.md",
+    "hld": "docs/architecture/architecture-overview.md",
+    "lld": "docs/architecture/lld/12-catalog-geospatial.md",
+    "operations": [
+      "searchPlaces",
+      "createImportJob"
+    ],
+    "tables": [
+      "data_sources",
+      "datasets",
+      "owned_places"
+    ],
+    "task": "P0.02",
+    "test": "T-DATA-01",
+    "evidence": "NOT_RUN",
+    "evidenceDocument": "docs/operations/phase0-validation.md",
+    "designReviewIssues": [
+      "P0-04"
+    ]
+  }
+]
